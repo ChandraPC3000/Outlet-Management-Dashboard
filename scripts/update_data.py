@@ -43,6 +43,9 @@ _BULAN = {
     "januari": 1, "februari": 2, "maret": 3, "april": 4, "mei": 5, "juni": 6,
     "juli": 7, "agustus": 8, "september": 9, "oktober": 10, "november": 11,
     "desember": 12,
+    # Nama bulan Inggris
+    "january": 1, "february": 2, "march": 3, "may": 5, "june": 6, "july": 7,
+    "august": 8, "october": 10, "december": 12,
 }
 
 
@@ -122,11 +125,16 @@ def main() -> None:
             str(ROOT / "scripts" / "build_ketersediaan.py"),
             "--source",
             str(ketersediaan),
+            "--output",
+            str(DATA_DIR / ketersediaan.name),
         ]
         pic = _cari_file_pic(source)
         if pic is not None:
             perintah += ["--pic", str(pic)]
         subprocess.run(perintah, cwd=ROOT, check=True)
+        for lama in DATA_DIR.glob("Ketersediaan Lahan NFR - *.xlsx"):
+            if lama.name != ketersediaan.name:
+                lama.unlink()
     else:
         print("  - Ketersediaan Lahan terbaru tidak ditemukan; dilewati.")
 

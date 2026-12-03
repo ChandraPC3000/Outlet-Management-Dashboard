@@ -28,6 +28,16 @@ _BULAN = {
     "oktober": 10,
     "november": 11,
     "desember": 12,
+    # Nama bulan Inggris (dipakai di sebagian file, mis. 03-December-2026)
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "october": 10,
+    "december": 12,
 }
 
 
@@ -57,21 +67,57 @@ def _file_terbaru(pola: str, fallback: str) -> Path:
     )
 
 
+def _bulan_tahun_dari_nama(path: Path) -> date | None:
+    """Ambil bulan/tahun dari nama file, mis. 'Ketersediaan ... - Desember 2026'."""
+    cocok = re.search(r"-\s*([A-Za-z]+)\s+(\d{4})", path.stem)
+    if not cocok:
+        return None
+    bulan, tahun = cocok.groups()
+    nomor_bulan = _BULAN.get(bulan.lower())
+    if not nomor_bulan:
+        return None
+    try:
+        return date(int(tahun), nomor_bulan, 1)
+    except ValueError:
+        return None
+
+
+def _file_terbaru_bulan(pola: str, fallback: str) -> Path:
+    """Pilih file dengan bulan/tahun terbaru pada nama."""
+    kandidat = list(DATA_DIR.glob(pola))
+    if not kandidat:
+        return DATA_DIR / fallback
+    return max(
+        kandidat,
+        key=lambda p: (_bulan_tahun_dari_nama(p) or date.min, p.name),
+    )
+
+
+def _snapshot_dari_nama(path: Path) -> str:
+    cocok = re.search(r"-\s*([A-Za-z]+)\s+(\d{4})", path.stem)
+    if cocok:
+        return f"{cocok.group(1).capitalize()} {cocok.group(2)}"
+    return "November 2026"
+
+
 IZIN_PATH = _file_terbaru(
     "Pengajuan NFR Izin Prinsip *.xlsx",
-    "Pengajuan NFR Izin Prinsip 09-November-2026.xlsx",
+    "Pengajuan NFR Izin Prinsip 03-December-2026.xlsx",
 )
 LAHAN_PATH = _file_terbaru(
     "NFR Master Lahan *.xlsx",
-    "NFR Master Lahan 09-November-2026.xlsx",
+    "NFR Master Lahan 03-December-2026.xlsx",
 )
 SEWA_PATH = _file_terbaru(
     "Pengajuan NFR Sewa Lahan *.xlsx",
-    "Pengajuan NFR Sewa Lahan 09-November-2026.xlsx",
+    "Pengajuan NFR Sewa Lahan 03-December-2026.xlsx",
 )
 LEADTIME_PATH = DATA_DIR / "Data Lead Time NFR.xlsx"
-KETERSEDIAAN_PATH = DATA_DIR / "Ketersediaan Lahan NFR - November 2026.xlsx"
-KETERSEDIAAN_SNAPSHOT = "November 2026"
+KETERSEDIAAN_PATH = _file_terbaru_bulan(
+    "Ketersediaan Lahan NFR - *.xlsx",
+    "Ketersediaan Lahan NFR - Desember 2026.xlsx",
+)
+KETERSEDIAAN_SNAPSHOT = _snapshot_dari_nama(KETERSEDIAAN_PATH)
 SPBU_MASTER_PATH = DATA_DIR / "spbu_master.csv"
 BVT_PATH = DATA_DIR / "bvt_spbu.csv"
 BRIGHTSPACE_PATH = DATA_DIR / "brightspace_lahan.csv"
