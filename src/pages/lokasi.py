@@ -12,6 +12,7 @@ from src.data_loader import load_data_or_stop
 from src.formatting import format_angka
 from src.map_lokasi import build_map
 from src.master_data import load_bvt, load_spbu_master, top_kategori
+from src.rekomendasi_ui import render_rekomendasi_nfr
 from src.spbu_universe import brand_types, load_spbu_universe, spbu_ids_for_brands, universe_ringkasan
 
 izin = load_data_or_stop()
@@ -230,8 +231,8 @@ with kanan:
         "Tetap bisa dipakai bila pemilik ingin trafik/proven demand yang sudah ada.",
     )
 
-tab_peta, tab_bvt, tab_tabel = st.tabs(
-    ["Peta & Ringkasan", "Red/Blue Ocean", "Tabel & Unduh"]
+tab_peta, tab_bvt, tab_tabel, tab_rekom = st.tabs(
+    ["Peta & Ringkasan", "Red/Blue Ocean", "Tabel & Unduh", "Rekomendasi NFR"]
 )
 
 with tab_peta:
@@ -400,3 +401,6 @@ with st.expander("Definisi BVT, sumber data & catatan tilok", expanded=False):
         area yang sudah ramai.
         """
     )
+
+with tab_rekom:
+    render_rekomendasi_nfr()
