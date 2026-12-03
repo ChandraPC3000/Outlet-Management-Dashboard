@@ -307,7 +307,7 @@ st.download_button(
 with st.expander("Tentang management fee", expanded=False):
     st.markdown(
         """
-        - Sumber: kolom **`Nominal Fee`** pada `Pengajuan NFR Izin Prinsip 02-November 2026`.
+        - Sumber: kolom **`Nominal Fee`** pada `Pengajuan NFR Izin Prinsip terbaru`.
         - **24.531 pengajuan** memiliki `Nominal Fee = 0`; baris ini tidak dihitung
           sebagai transaksi ber-fee, tetapi total fee tetap dihitung dari seluruh baris
           (nilai 0 tidak mengubah total).

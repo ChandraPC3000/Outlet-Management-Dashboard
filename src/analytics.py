@@ -7,6 +7,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from src.config import IZIN_SNAPSHOT
+
 # --- Pemetaan status ke tahapan ---------------------------------------------
 STAGE_MAP: dict[str, str] = {
     "Menunggu Verifikasi SBM": "Verifikasi Dokumen",
@@ -49,11 +51,8 @@ DRAFT_STATUSES = ("Draft Izin prinsip",)
 
 
 def snapshot_date(izin: pd.DataFrame) -> pd.Timestamp:
-    """Tanggal potret data: pengajuan terakhir di dataset."""
-    terakhir = izin["Tgl Pengajuan"].max()
-    if pd.isna(terakhir):
-        return pd.Timestamp.today().normalize()
-    return pd.Timestamp(terakhir).normalize()
+    """Tanggal potret data: mengikuti tanggal pada nama file Izin Prinsip."""
+    return pd.Timestamp(IZIN_SNAPSHOT)
 
 
 def classify_status(status: str) -> str:

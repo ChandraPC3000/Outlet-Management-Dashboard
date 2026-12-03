@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from src.excel_export import build_workbook
+from src.config import IZIN_SNAPSHOT
 from src.formatting import format_angka
 from src.rekomendasi import (
     load_bvt_spbu,
@@ -64,7 +65,7 @@ def _excel_spbu(spbu: str, row: dict, blue: pd.DataFrame, red: pd.DataFrame, ex:
             ("Tenant di SPBU Ini", "Brand/tenant yang sudah ada di SPBU tersebut."),
             ("Contoh di SPBU Lain", "Brand/tenant dengan kategori serupa di SPBU Pertamina lain (benchmark)."),
             ("Status", "Beroperasi = aktif; Telah Berakhir = kontrak habis (extend/relokasi); Terbit = izin prinsip baru."),
-            ("Sumber", "BVT per SPBU + Pengajuan NFR Izin Prinsip 30 November 2026."),
+            ("Sumber", f"BVT per SPBU + Pengajuan NFR Izin Prinsip {IZIN_SNAPSHOT:%d %B %Y}."),
             ("Batasan", "BVT aplikasi berupa daftar kategori; gap Actual/Expected hanya untuk 5 SPBU dengan file detail."),
         ],
         columns=["Definisi", "Penjelasan"],
@@ -91,7 +92,8 @@ def render_rekomendasi_nfr() -> None:
     st.subheader("Rekomendasi NFR per SPBU")
     st.caption(
         "Gabungan **BVT (Red/Blue Ocean)** dengan **tenant existing, telah berakhir, dan baru terbit** "
-        "dari Pengajuan NFR Izin Prinsip 30 November 2026."
+        "dari Pengajuan NFR Izin Prinsip "
+        f"{IZIN_SNAPSHOT:%d %B %Y}."
     )
     st.info(
         "BVT di aplikasi berisi daftar kategori Red/Blue Ocean per SPBU. "

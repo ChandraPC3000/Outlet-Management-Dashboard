@@ -104,6 +104,7 @@ IZIN_PATH = _file_terbaru(
     "Pengajuan NFR Izin Prinsip *.xlsx",
     "Pengajuan NFR Izin Prinsip 03-December-2026.xlsx",
 )
+IZIN_SNAPSHOT = _tanggal_dari_nama(IZIN_PATH) or date.today()
 LAHAN_PATH = _file_terbaru(
     "NFR Master Lahan *.xlsx",
     "NFR Master Lahan 03-December-2026.xlsx",

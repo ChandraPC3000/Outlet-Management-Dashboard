@@ -8,6 +8,8 @@ from io import BytesIO
 import pandas as pd
 import xlsxwriter
 
+from src.config import KETERSEDIAAN_SNAPSHOT
+
 KOLOM_MITRA = [
     "No. SPBU",
     "Nama Perusahaan",
@@ -168,8 +170,8 @@ def build_ketersediaan_excel(df: pd.DataFrame, filter_desc: str = "") -> bytes:
 
     cat.write("A1", "CATATAN - KETERSEDIAAN LAHAN NFR", judul_fmt)
     catatan = [
-        ("Sumber data", "Ketersediaan Lahan NFR - November 2026"),
-        ("Snapshot", "November 2026"),
+        ("Sumber data", f"Ketersediaan Lahan NFR - {KETERSEDIAAN_SNAPSHOT}"),
+        ("Snapshot", KETERSEDIAAN_SNAPSHOT),
         ("Baris diekspor", f"{len(tabel):,}".replace(",", ".")),
         ("Jumlah SPBU", f"{tabel['No SPBU'].nunique():,}".replace(",", ".")),
         ("Filter aktif", filter_desc or "Tanpa filter (seluruh lahan tersedia)"),

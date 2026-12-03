@@ -7,6 +7,7 @@ import streamlit as st
 from src import analytics as an
 from src import charts
 from src.data_loader import load_data_or_stop, load_lahan_or_stop
+from src.config import KETERSEDIAAN_SNAPSHOT
 from src.formatting import format_angka
 from src.map_spbu import render_spbu_map
 from src.occupancy_export import build_occupancy_excel
@@ -208,7 +209,7 @@ st.dataframe(
 st.download_button(
     "Unduh Excel Occupancy per SPBU (Data + OR_Lahan)",
     data=build_occupancy_excel(),
-    file_name="nfr_occupancy_per_spbu_November 2026.xlsx",
+    file_name=f"nfr_occupancy_per_spbu_{KETERSEDIAAN_SNAPSHOT}.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     use_container_width=True,
     key="unduh_occ",

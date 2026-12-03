@@ -274,7 +274,7 @@ with unduh1:
     st.download_button(
         "Unduh Excel (format mitra)",
         data=_excel_cached(tampil, filter_desc),
-        file_name="Ketersediaan Lahan NFR - November 2026.xlsx",
+        file_name=f"Ketersediaan Lahan NFR - {KETERSEDIAAN_SNAPSHOT}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True,
         key="unduh_ketersediaan_xlsx",
@@ -283,7 +283,7 @@ with unduh2:
     st.download_button(
         "Unduh CSV",
         data=tabel.to_csv(index=False).encode("utf-8-sig"),
-        file_name="Ketersediaan Lahan NFR - November 2026.csv",
+        file_name=f"Ketersediaan Lahan NFR - {KETERSEDIAAN_SNAPSHOT}.csv",
         mime="text/csv",
         use_container_width=True,
         key="unduh_ketersediaan_csv",
@@ -291,8 +291,8 @@ with unduh2:
 
 with st.expander("Tentang data & format unduhan", expanded=False):
     st.markdown(
-        """
-        - **Sumber:** `Ketersediaan Lahan NFR - November 2026.xlsx` (hanya baris
+        f"""
+        - **Sumber:** `Ketersediaan Lahan NFR - {KETERSEDIAAN_SNAPSHOT}.xlsx` (hanya baris
           `Status Sewa = Tersedia`).
         - **Duplikat:** satu kode lahan yang terdiri dari beberapa pecahan luas
           digabung menjadi satu baris; luasnya dijumlahkan.
