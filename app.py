@@ -109,29 +109,29 @@ load_data_or_stop()
 navigation = st.navigation(
     {
         "Ringkasan": [
-            st.Page("src/pages/home.py", title="Home", default=True),
-            st.Page("src/pages/director_summary.py", title="Director Summary"),
+            st.Page("src/pages/home.py", title="Home", icon=":material/dashboard:", default=True),
+            st.Page("src/pages/director_summary.py", title="Director Summary", icon=":material/insights:"),
         ],
         "Lahan & Mitra": [
-            st.Page("src/pages/ketersediaan.py", title="Ketersediaan Lahan"),
-            st.Page("src/pages/occupancy.py", title="Occupancy Rate"),
-            st.Page("src/pages/lahan_sewa.py", title="Lahan & Sewa"),
-            st.Page("src/pages/brightspace.py", title="Data Brightspace"),
-            st.Page("src/pages/web_kemitraan.py", title="Data Web Kemitraan"),
-            st.Page("src/pages/bandingkan_lahan.py", title="Bandingkan Data Lahan"),
+            st.Page("src/pages/ketersediaan.py", title="Ketersediaan Lahan", icon=":material/landscape:"),
+            st.Page("src/pages/occupancy.py", title="Occupancy Rate", icon=":material/percent:"),
+            st.Page("src/pages/lahan_sewa.py", title="Lahan & Sewa", icon=":material/handshake:"),
+            st.Page("src/pages/brightspace.py", title="Data Brightspace", icon=":material/dataset:"),
+            st.Page("src/pages/web_kemitraan.py", title="Data Web Kemitraan", icon=":material/public:"),
+            st.Page("src/pages/bandingkan_lahan.py", title="Bandingkan Data Lahan", icon=":material/compare_arrows:"),
         ],
         "Komersial": [
-            st.Page("src/pages/nilai_sewa.py", title="Nilai Sewa"),
-            st.Page("src/pages/management_fee.py", title="Management Fee"),
+            st.Page("src/pages/nilai_sewa.py", title="Nilai Sewa", icon=":material/payments:"),
+            st.Page("src/pages/management_fee.py", title="Management Fee", icon=":material/receipt_long:"),
         ],
         "Lokasi & BVT": [
-            st.Page("src/pages/lokasi.py", title="LOKASI Intelligence"),
+            st.Page("src/pages/lokasi.py", title="LOKASI Intelligence", icon=":material/location_on:"),
         ],
         "Eksplorasi": [
-            st.Page("src/pages/data_explorer.py", title="Data Explorer"),
+            st.Page("src/pages/data_explorer.py", title="Data Explorer", icon=":material/table_view:"),
         ],
         "Operasional": [
-            st.Page("src/pages/lead_time.py", title="Lead Time"),
+            st.Page("src/pages/lead_time.py", title="Lead Time", icon=":material/schedule:"),
         ],
     }
 )
