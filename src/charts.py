@@ -629,6 +629,33 @@ def occupancy_status_donut(status: pd.DataFrame) -> go.Figure:
     return _finalize(fig, height=300)
 
 
+def coverage_donut(sudah: int, belum: int) -> go.Figure:
+    """Donut kelengkapan data lahan NFR: SPBU sudah vs belum punya lahan."""
+    data = pd.DataFrame(
+        {
+            "Status": ["Sudah ada lahan NFR", "Belum ada lahan NFR"],
+            "Jumlah SPBU": [sudah, belum],
+        }
+    )
+    fig = px.pie(
+        data,
+        names="Status",
+        values="Jumlah SPBU",
+        hole=0.55,
+        color="Status",
+        color_discrete_map={
+            "Sudah ada lahan NFR": PALETTE[2],
+            "Belum ada lahan NFR": PALETTE[3],
+        },
+    )
+    fig.update_traces(
+        textposition="inside",
+        textinfo="percent",
+        hovertemplate="%{label}<br>%{value:,} SPBU<extra></extra>",
+    )
+    return _finalize(fig, height=300)
+
+
 def occupancy_bar(data: pd.DataFrame, level: str) -> go.Figure:
     data = data.sort_values("Occupancy (%)")
     teks = [f"{nilai:.1f}%".replace(".", ",") for nilai in data["Occupancy (%)"]]

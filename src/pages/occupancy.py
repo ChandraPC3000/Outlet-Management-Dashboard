@@ -16,7 +16,8 @@ from src.spbu_universe import brand_types, load_spbu_universe, spbu_ids_for_bran
 izin = load_data_or_stop()
 lahan = an.prepare_lahan(load_lahan_or_stop(), izin)
 occ_semua = an.occupancy_per_spbu(lahan)
-universe = universe_ringkasan(load_spbu_universe())
+universe_df = load_spbu_universe()
+universe = universe_ringkasan(universe_df)
 
 st.title("Occupancy Rate Lahan")
 st.caption(
@@ -139,6 +140,104 @@ st.caption(
     "yang memiliki data lahan."
 )
 
+st.divider()
+
+# --- Kelengkapan data lahan NFR ---------------------------------------------
+univ = universe_df.copy()
+if region:
+    univ = univ[univ["Region"].isin(region)]
+if provinsi:
+    univ = univ[univ["Provinsi"].isin(provinsi)]
+if kota:
+    univ = univ[univ["Kota/Kabupaten"].isin(kota)]
+if status_level:
+    univ = univ[univ["Status Level"].isin(status_level)]
+if tipe_spbu:
+    univ = univ[univ["Tipe SPBU"].isin(tipe_spbu)]
+if brand:
+    univ = univ[univ["No. SPBU"].isin(spbu_ids_for_brands(brand))]
+
+lahan_ids = set(lahan["No. SPBU"].dropna().astype(str))
+univ["Sudah Lahan NFR"] = univ["No. SPBU"].astype(str).isin(lahan_ids)
+
+total_univ = len(univ)
+sudah_lahan = int(univ["Sudah Lahan NFR"].sum())
+belum_lahan = total_univ - sudah_lahan
+pct_sudah = sudah_lahan / total_univ * 100 if total_univ else 0
+
+st.subheader("Kelengkapan Data Lahan NFR")
+st.caption(
+    "**Terisi Lahan NFR** = SPBU memiliki minimal satu baris lahan di "
+    "`NFR Master Lahan` (tersewa maupun tersedia). **Belum terisi sama sekali** "
+    "= SPBU tidak memiliki baris lahan NFR. Angka mengikuti filter di atas."
+)
+
+cakupan1, cakupan2, cakupan3 = st.columns(3)
+cakupan1.metric("SPBU sudah ada lahan NFR", format_angka(sudah_lahan))
+cakupan2.metric("SPBU belum ada lahan NFR", format_angka(belum_lahan))
+cakupan3.metric("% SPBU sudah ada lahan NFR", f"{format_angka(pct_sudah, 1)}%")
+st.progress(min(max(pct_sudah / 100, 0.0), 1.0))
+
+kiri, kanan = st.columns([1, 1])
+with kiri:
+    st.plotly_chart(
+        charts.coverage_donut(sudah_lahan, belum_lahan),
+        use_container_width=True,
+        key="occ_coverage_donut",
+    )
+with kanan:
+    cakupan_region = (
+        univ.groupby("Region", dropna=False)
+        .agg(
+            **{
+                "Total SPBU": ("No. SPBU", "nunique"),
+                "Sudah Ada Lahan": ("Sudah Lahan NFR", "sum"),
+            }
+        )
+        .reset_index()
+    )
+    cakupan_region["Belum Ada Lahan"] = (
+        cakupan_region["Total SPBU"] - cakupan_region["Sudah Ada Lahan"]
+    )
+    cakupan_region["% Sudah"] = (
+        cakupan_region["Sudah Ada Lahan"] / cakupan_region["Total SPBU"] * 100
+    ).round(1)
+    cakupan_region = cakupan_region.sort_values("Total SPBU", ascending=False)
+    st.dataframe(
+        cakupan_region,
+        hide_index=True,
+        use_container_width=True,
+        height=300,
+        column_config={
+            "% Sudah": st.column_config.NumberColumn("% Sudah", format="%.1f%%"),
+        },
+    )
+
+with st.expander(f"Daftar {format_angka(belum_lahan)} SPBU belum ada lahan NFR"):
+    belum_df = univ.loc[
+        ~univ["Sudah Lahan NFR"],
+        [
+            "No. SPBU",
+            "Nama SPBU",
+            "Region",
+            "Provinsi",
+            "Kota/Kabupaten",
+            "Status Level",
+            "Tipe SPBU",
+        ],
+    ].sort_values(["Region", "Provinsi", "No. SPBU"])
+    st.dataframe(belum_df, hide_index=True, use_container_width=True, height=320)
+    st.download_button(
+        "Unduh daftar SPBU belum ada lahan NFR (CSV)",
+        data=belum_df.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"spbu_belum_ada_lahan_nfr_{KETERSEDIAAN_SNAPSHOT}.csv",
+        mime="text/csv",
+        use_container_width=True,
+        key="unduh_belum_lahan",
+    )
+
+st.divider()
+
 st.subheader("Peta Occupancy per SPBU")
 st.caption("Warna titik = Tipe SPBU; ukuran/zoom mengikuti filter.")
 render_spbu_map(occ, color_col="Tipe SPBU", region_col="Region", height=480)
@@ -148,10 +247,18 @@ st.divider()
 kiri, kanan = st.columns([1, 1])
 with kiri:
     st.subheader("Occupancy Keseluruhan")
-    st.plotly_chart(charts.occupancy_gauge(occupancy), use_container_width=True)
+    st.plotly_chart(
+        charts.occupancy_gauge(occupancy),
+        use_container_width=True,
+        key="occ_gauge",
+    )
 with kanan:
     st.subheader("Sebaran SPBU")
-    st.plotly_chart(charts.occupancy_status_donut(an.occupancy_status(occ)), use_container_width=True)
+    st.plotly_chart(
+        charts.occupancy_status_donut(an.occupancy_status(occ)),
+        use_container_width=True,
+        key="occ_status_donut",
+    )
 
 data_level = an.occupancy_by(occ, level)
 data_chart = data_level.nlargest(30, "Total Lahan") if len(data_level) > 30 else data_level
@@ -161,15 +268,27 @@ if len(data_level) > 30:
 kiri, kanan = st.columns(2)
 with kiri:
     st.subheader(f"Occupancy per {level}")
-    st.plotly_chart(charts.occupancy_bar(data_chart, level), use_container_width=True)
+    st.plotly_chart(
+        charts.occupancy_bar(data_chart, level),
+        use_container_width=True,
+        key="occ_bar_level",
+    )
 with kanan:
     st.subheader("Distribusi Occupancy per Wilayah")
     heat_data = an.occupancy_heatmap(occ, level)
     heat_data = heat_data.loc[heat_data.sum(axis=1).nlargest(20).index]
-    st.plotly_chart(charts.occupancy_heatmap(heat_data), use_container_width=True)
+    st.plotly_chart(
+        charts.occupancy_heatmap(heat_data),
+        use_container_width=True,
+        key="occ_heatmap",
+    )
 
 st.subheader("Total Lahan vs Occupancy per SPBU")
-st.plotly_chart(charts.occupancy_scatter(occ), use_container_width=True)
+st.plotly_chart(
+    charts.occupancy_scatter(occ),
+    use_container_width=True,
+    key="occ_scatter",
+)
 
 sub = occ[occ["Total Lahan"] >= min_total]
 kiri, kanan = st.columns(2)
@@ -181,6 +300,7 @@ with kiri:
         st.plotly_chart(
             charts.occupancy_top_bar(an.occupancy_top(sub, 10, terendah=False)),
             use_container_width=True,
+            key="occ_top_tertinggi",
         )
 with kanan:
     st.subheader("10 SPBU Occupancy Terendah")
@@ -190,6 +310,7 @@ with kanan:
         st.plotly_chart(
             charts.occupancy_top_bar(an.occupancy_top(sub, 10, terendah=True)),
             use_container_width=True,
+            key="occ_top_terendah",
         )
 
 st.divider()
@@ -230,6 +351,10 @@ with st.expander("Cara menghitung", expanded=False):
           SPBU, bukan merata-ratakan persentase.
         - **Rata-rata per SPBU** ditampilkan terpisah agar terlihat perbedaan antara
           perspektif lahan dan perspektif jumlah outlet.
+        - **Kelengkapan data lahan NFR** menghitung SPBU yang punya minimal satu
+          baris di `NFR Master Lahan`. SPBU dengan lahan tetapi occupancy 0% tetap
+          dihitung **sudah terisi**; yang belum terisi adalah SPBU tanpa baris lahan
+          sama sekali.
         - Default tampilan adalah **Region**; ubah radio untuk melihat Provinsi atau
           Kab./Kota.
         """
