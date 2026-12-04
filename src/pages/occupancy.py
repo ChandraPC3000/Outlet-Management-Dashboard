@@ -6,7 +6,8 @@ import streamlit as st
 
 from src import analytics as an
 from src import charts
-from src.data_loader import load_data_or_stop, load_lahan_or_stop
+from src.data_loader import load_data_or_stop
+from src.occupancy_data import load_occupancy_lahan
 from src.config import KETERSEDIAAN_SNAPSHOT
 from src.formatting import format_angka
 from src.map_spbu import render_spbu_map
@@ -14,7 +15,7 @@ from src.occupancy_export import build_occupancy_excel
 from src.spbu_universe import brand_types, load_spbu_universe, spbu_ids_for_brands, universe_ringkasan
 
 izin = load_data_or_stop()
-lahan = an.prepare_lahan(load_lahan_or_stop(), izin)
+lahan = an.prepare_lahan(load_occupancy_lahan(), izin)
 occ_semua = an.occupancy_per_spbu(lahan)
 universe_df = load_spbu_universe()
 universe = universe_ringkasan(universe_df)
@@ -23,6 +24,12 @@ st.title("Occupancy Rate Lahan")
 st.caption(
     "Persentase lahan tersewa per SPBU. Rumus: **lahan tersewa ÷ (tersewa + tersedia)**, "
     "dihitung per SPBU lalu diagregasi sesuai level wilayah."
+)
+st.caption(
+    "**Sumber Tersewa:** Master Lahan 09-November-2026 + SPBU berstatus **Beroperasi** "
+    "di Sewa Lahan & Izin Prinsip 03-December-2026. **Tersedia:** Master Lahan "
+    "03-December-2026. Sewa/Izin tidak memuat kode lahan, jadi SPBU yang belum "
+    "tercatat Tersewa di master dihitung minimal **1 lahan aktif**."
 )
 
 with st.expander("Filter wilayah & tampilan", expanded=True):
@@ -167,9 +174,10 @@ pct_sudah = sudah_lahan / total_univ * 100 if total_univ else 0
 
 st.subheader("Kelengkapan Data Lahan NFR")
 st.caption(
-    "**Terisi Lahan NFR** = SPBU memiliki minimal satu baris lahan di "
-    "`NFR Master Lahan` (tersewa maupun tersedia). **Belum terisi sama sekali** "
-    "= SPBU tidak memiliki baris lahan NFR. Angka mengikuti filter di atas."
+    "**Terisi Lahan NFR** = SPBU memiliki minimal satu baris lahan "
+    "(`NFR Master Lahan` Tersedia/Tersewa) **atau** berstatus **Beroperasi** di "
+    "Sewa Lahan/Izin Prinsip 03-December-2026. **Belum terisi sama sekali** = "
+    "tidak ada di sumber mana pun. Angka mengikuti filter di atas."
 )
 
 cakupan1, cakupan2, cakupan3 = st.columns(3)
@@ -352,9 +360,15 @@ with st.expander("Cara menghitung", expanded=False):
         - **Rata-rata per SPBU** ditampilkan terpisah agar terlihat perbedaan antara
           perspektif lahan dan perspektif jumlah outlet.
         - **Kelengkapan data lahan NFR** menghitung SPBU yang punya minimal satu
-          baris di `NFR Master Lahan`. SPBU dengan lahan tetapi occupancy 0% tetap
-          dihitung **sudah terisi**; yang belum terisi adalah SPBU tanpa baris lahan
-          sama sekali.
+          baris di `NFR Master Lahan` atau berstatus **Beroperasi** di Sewa
+          Lahan/Izin Prinsip 03-December-2026. SPBU dengan lahan tetapi occupancy
+          0% tetap dihitung **sudah terisi**; yang belum terisi adalah SPBU tanpa
+          data lahan maupun tenant aktif.
+        - **Sumber Tersewa:** baris `Tersewa` dari snapshot 09-November-2026
+          ditambah SPBU berstatus `Beroperasi` di Sewa Lahan/Izin Prinsip
+          03-December-2026 yang belum tercatat Tersewa. Karena file Sewa/Izin
+          tidak punya `Kode Lahan`, SPBU tersebut dihitung minimal satu lahan
+          aktif (`AKTIF-<No SPBU>`).
         - Default tampilan adalah **Region**; ubah radio untuk melihat Provinsi atau
           Kab./Kota.
         """

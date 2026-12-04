@@ -13,9 +13,9 @@ from src import analytics as an
 from src.data_loader import (
     load_izin_prinsip,
     load_ketersediaan,
-    load_master_lahan,
 )
 from src.master_data import load_bvt, load_spbu_master
+from src.occupancy_data import load_occupancy_lahan
 
 REGION_LABEL = {
     "SUMBAGUT": "Sumbagut",
@@ -137,7 +137,7 @@ def _region_dari_provinsi(provinsi) -> str:
 @st.cache_data(show_spinner="Menyiapkan Excel Occupancy per SPBU...")
 def build_occupancy_excel() -> bytes:
     izin = load_izin_prinsip()
-    lahan = an.prepare_lahan(load_master_lahan(), izin)
+    lahan = an.prepare_lahan(load_occupancy_lahan(), izin)
     master = load_spbu_master()
     bvt = load_bvt()
     ketersediaan = load_ketersediaan()

@@ -145,6 +145,25 @@ def main() -> None:
         check=True,
     )
 
+    master_baru = DATA_DIR / dipilih["NFR Master Lahan"].name
+    sumber_tersewa = (
+        DATA_DIR / "reference" / "NFR Master Lahan 09-November-2026.xlsx"
+    )
+    if sumber_tersewa.exists():
+        print("Menggabungkan Master Lahan terbaru dengan Tersewa November ...")
+        subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "build_master_lahan_gabungan.py"),
+                "--utama",
+                str(master_baru),
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+    else:
+        print("  - Sumber Tersewa November tidak ada; file gabungan dilewati.")
+
     print("Membangun ulang Data Lead Time NFR.xlsx ...")
     subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "build_lead_time.py")],

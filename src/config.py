@@ -105,9 +105,16 @@ IZIN_PATH = _file_terbaru(
     "Pengajuan NFR Izin Prinsip 03-December-2026.xlsx",
 )
 IZIN_SNAPSHOT = _tanggal_dari_nama(IZIN_PATH) or date.today()
-LAHAN_PATH = _file_terbaru(
-    "NFR Master Lahan *.xlsx",
-    "NFR Master Lahan 03-December-2026.xlsx",
+LAHAN_GABUNGAN_PATH = DATA_DIR / "nfr_master_lahan_gabungan.xlsx"
+# Snapshot 03-December-2026 hanya memuat lahan Tersedia; file gabungan
+# menambahkan baris Tersewa dari snapshot November agar Occupancy bisa dihitung.
+LAHAN_PATH = (
+    LAHAN_GABUNGAN_PATH
+    if LAHAN_GABUNGAN_PATH.exists()
+    else _file_terbaru(
+        "NFR Master Lahan *.xlsx",
+        "NFR Master Lahan 03-December-2026.xlsx",
+    )
 )
 SEWA_PATH = _file_terbaru(
     "Pengajuan NFR Sewa Lahan *.xlsx",

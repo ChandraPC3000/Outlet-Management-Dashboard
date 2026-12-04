@@ -31,11 +31,13 @@ File yang dibaca aplikasi ada di folder `Data/`:
 
 | File | Baris | Isi utama |
 | --- | ---: | --- |
-| `Pengajuan NFR Izin Prinsip 09-November-2026.xlsx` | 46.523 | 43.972 ID unik, 15 status, tahapan, SLA, nilai sewa |
-| `NFR Master Lahan 09-November-2026.xlsx` | 35.989 | 32.988 lahan, 5.976 SPBU, status sewa & approval, luas, harga sewa |
-| `Pengajuan NFR Sewa Lahan 09-November-2026.xlsx` | 26.814 | 21.142 kontrak berjalan, status izin, periode & nilai sewa |
+| `Pengajuan NFR Izin Prinsip 03-December-2026.xlsx` | 48.720 | 15 status, tahapan, SLA, nilai sewa |
+| `NFR Master Lahan 03-December-2026.xlsx` | 5.837 | Lahan `Tersedia` Desember 2026 |
+| `nfr_master_lahan_gabungan.xlsx` | 34.146 | Gabungan Desember (Tersedia) + Tersewa 09-November-2026 |
+| `Data/reference/NFR Master Lahan 09-November-2026.xlsx` | 35.989 | Snapshot penuh November; sumber baris Tersewa |
+| `Pengajuan NFR Sewa Lahan 03-December-2026.xlsx` | 20.849 | Kontrak berjalan, status izin, periode & nilai sewa |
 | `Data Lead Time NFR.xlsx` | 10 sheet | Resume, funnel, aging per tahap/status, detail pending, dataset turunan, metodologi |
-| `Ketersediaan Lahan NFR - November 2026.xlsx` | 5.726 | Lahan tersedia + PIC (sanitized, tanpa kolom classified) |
+| `Ketersediaan Lahan NFR - Desember 2026.xlsx` | 5.749 | Lahan tersedia + PIC (sanitized, tanpa kolom classified) |
 | `spbu_master.csv` | 15.103 | Master SPBU dari List Lembaga Penyalur + Status Level (Ketersediaan Lahan NFR & Progres Pertamina Way 2.0): jenis lembaga, tipe SPBU, wilayah, koordinat (tanpa PIC) |
 | `bvt_spbu.csv` | 6.787 | BVT 34 provinsi: Red/Blue Ocean, skor, kelas, road type, SES, koordinat |
 
@@ -261,8 +263,15 @@ Buka <http://localhost:8501>. Jalankan dari root repo agar path `Data/` benar.
 ```bash
 python scripts/build_lead_time.py
 python scripts/build_status_level.py
+python scripts/build_master_lahan_gabungan.py
 python scripts/build_ketersediaan.py
 ```
+
+`build_master_lahan_gabungan.py` menggabungkan `NFR Master Lahan` terbaru
+(Desember, hanya `Tersedia`) dengan baris `Tersewa` dari snapshot
+`Data/reference/NFR Master Lahan 09-November-2026.xlsx`. Hasilnya dipakai
+sebagai `LAHAN_PATH`; halaman Occupancy menambahkan SPBU berstatus `Beroperasi`
+di Sewa Lahan/Izin Prinsip yang belum tercatat Tersewa.
 
 `build_ketersediaan.py` membutuhkan dua file mentah lokal (tidak di-commit):
 `Ketersediaan Lahan NFR - Desember 2026.xlsx` dan `List Lembaga Penyalur
