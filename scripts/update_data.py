@@ -71,6 +71,15 @@ def _cari_file_pic(folder: Path) -> Path | None:
     return None
 
 
+def _cari_agentland(folder: Path) -> Path | None:
+    """Cari AgentLand.xls di folder unduhan atau F:/."""
+    for lokasi in (folder, Path("F:/")):
+        kandidat = [p for p in lokasi.glob("AgentLand*.xls") if p.is_file()]
+        if kandidat:
+            return max(kandidat, key=lambda p: p.stat().st_mtime)
+    return None
+
+
 def _pilih_terbaru(folder: Path, awalan: str) -> Path:
     kandidat = [
         p
@@ -150,17 +159,19 @@ def main() -> None:
         DATA_DIR / "reference" / "NFR Master Lahan 09-November-2026.xlsx"
     )
     if sumber_tersewa.exists():
-        print("Menggabungkan Master Lahan terbaru dengan Tersewa November ...")
-        subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "scripts" / "build_master_lahan_gabungan.py"),
-                "--utama",
-                str(master_baru),
-            ],
-            cwd=ROOT,
-            check=True,
-        )
+        print("Menggabungkan Master Lahan terbaru dengan AgentLand + Tersewa November ...")
+        perintah = [
+            sys.executable,
+            str(ROOT / "scripts" / "build_master_lahan_gabungan.py"),
+            "--utama",
+            str(master_baru),
+        ]
+        agentland = _cari_agentland(source)
+        if agentland is not None:
+            perintah += ["--agentland", str(agentland)]
+        else:
+            print("  - AgentLand.xls tidak ditemukan; memakai Desember + November.")
+        subprocess.run(perintah, cwd=ROOT, check=True)
     else:
         print("  - Sumber Tersewa November tidak ada; file gabungan dilewati.")
 

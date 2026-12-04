@@ -33,7 +33,8 @@ File yang dibaca aplikasi ada di folder `Data/`:
 | --- | ---: | --- |
 | `Pengajuan NFR Izin Prinsip 03-December-2026.xlsx` | 48.720 | 15 status, tahapan, SLA, nilai sewa |
 | `NFR Master Lahan 03-December-2026.xlsx` | 5.837 | Lahan `Tersedia` Desember 2026 |
-| `nfr_master_lahan_gabungan.xlsx` | 34.146 | Gabungan Desember (Tersedia) + Tersewa 09-November-2026 |
+| `nfr_master_lahan_gabungan.xlsx` | 33.611 | AgentLand (backend) + fallback Master Lahan Desember/November |
+| `AgentLand.xls` (sumber lokal, tidak di-commit) | 36.676 | Database lahan backend: `LandCode`, `NomorAgen`, `StatusRental`, tenant, tanggal, luas |
 | `Data/reference/NFR Master Lahan 09-November-2026.xlsx` | 35.989 | Snapshot penuh November; sumber baris Tersewa |
 | `Pengajuan NFR Sewa Lahan 03-December-2026.xlsx` | 20.849 | Kontrak berjalan, status izin, periode & nilai sewa |
 | `Data Lead Time NFR.xlsx` | 10 sheet | Resume, funnel, aging per tahap/status, detail pending, dataset turunan, metodologi |
@@ -267,8 +268,10 @@ python scripts/build_master_lahan_gabungan.py
 python scripts/build_ketersediaan.py
 ```
 
-`build_master_lahan_gabungan.py` menggabungkan `NFR Master Lahan` terbaru
-(Desember, hanya `Tersedia`) dengan baris `Tersewa` dari snapshot
+`build_master_lahan_gabungan.py` memakai **AgentLand.xls** (database lahan
+backend terbaru) sebagai sumber utama: satu baris terbaru per `LandCode`,
+status `Tersewa`/`Tersedia` dari `StatusRental`. Kode lahan yang belum ada di
+AgentLand diisi dari `NFR Master Lahan` terbaru dan baris `Tersewa` snapshot
 `Data/reference/NFR Master Lahan 09-November-2026.xlsx`. Hasilnya dipakai
 sebagai `LAHAN_PATH`; halaman Occupancy menambahkan SPBU berstatus `Beroperasi`
 di Sewa Lahan/Izin Prinsip yang belum tercatat Tersewa.
