@@ -12,7 +12,7 @@ SPBU_PLACEHOLDER = "-- Pilih SPBU --"
 
 
 def status_level_filter(df: pd.DataFrame, key: str):
-    """Multiselect Status Level dari master/DDMS."""
+    """Multiselect Status Level (Basic / Pasti Pas Good / Pasti Pas Excellent)."""
     if "Status Level" not in df.columns:
         return []
     opsi = sorted(df["Status Level"].dropna().astype(str).unique().tolist())

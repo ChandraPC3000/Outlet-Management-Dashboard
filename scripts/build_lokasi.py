@@ -105,7 +105,9 @@ def main() -> tuple[Path, Path]:
     master["Ownership"] = master["Ownership"].fillna("Tidak diketahui")
     master["Status Operasi"] = master["Status Operasi"].fillna("Tidak diketahui")
 
-    # Status Level: di List semua "-", fallback ke DDMS.
+    # Status Level: pakai peta dari Ketersediaan Lahan NFR + Daftar Progres
+    # Pertamina Way. DDMS hanya fallback untuk SPBU yang belum tercakup.
+    master["Status Level"] = "Tidak diketahui"
     if RAW_DDMS.exists():
         ddms = pd.read_excel(RAW_DDMS, engine="openpyxl")
         ddms.columns = [str(c).strip() for c in ddms.columns]
@@ -117,7 +119,14 @@ def main() -> tuple[Path, Path]:
             ddms[["No. SPBU", "Status Level"]], on="No. SPBU", how="left"
         )
         master["Status Level"] = master["Status Level"].fillna("Tidak diketahui")
-    else:
+
+    peta_level = ROOT / "Data" / "status_level.csv"
+    if peta_level.exists():
+        level = pd.read_csv(peta_level, dtype={"No. SPBU": str}, encoding="utf-8-sig")
+        level["No. SPBU"] = level["No. SPBU"].map(norm_id)
+        peta = level.dropna(subset=["No. SPBU"]).drop_duplicates("No. SPBU").set_index("No. SPBU")["Status Level"]
+        master["Status Level"] = master["No. SPBU"].map(peta).fillna(master["Status Level"])
+    elif not RAW_DDMS.exists():
         master["Status Level"] = "Tidak diketahui"
 
     master["Latitude"] = master["Koordinat Y"].map(clean_lat)

@@ -36,7 +36,7 @@ File yang dibaca aplikasi ada di folder `Data/`:
 | `Pengajuan NFR Sewa Lahan 09-November-2026.xlsx` | 26.814 | 21.142 kontrak berjalan, status izin, periode & nilai sewa |
 | `Data Lead Time NFR.xlsx` | 10 sheet | Resume, funnel, aging per tahap/status, detail pending, dataset turunan, metodologi |
 | `Ketersediaan Lahan NFR - November 2026.xlsx` | 5.726 | Lahan tersedia + PIC (sanitized, tanpa kolom classified) |
-| `spbu_master.csv` | 15.103 | Master SPBU dari List Lembaga Penyalur + Status Level DDMS: jenis lembaga, tipe SPBU, wilayah, koordinat (tanpa PIC) |
+| `spbu_master.csv` | 15.103 | Master SPBU dari List Lembaga Penyalur + Status Level (Ketersediaan Lahan NFR & Progres Pertamina Way 2.0): jenis lembaga, tipe SPBU, wilayah, koordinat (tanpa PIC) |
 | `bvt_spbu.csv` | 6.787 | BVT 34 provinsi: Red/Blue Ocean, skor, kelas, road type, SES, koordinat |
 
 ### Update data mingguan
@@ -119,9 +119,12 @@ dan peta.
 
 **Filter Status Level, Tipe SPBU & Tipe Brand** ada di seluruh halaman analisis:
 
-- **Status Level** diambil dari `datatarikanmasterddms_terupdate` karena kolom
-  `Status Level` di List Lembaga Penyalur seluruhnya `-`. Nilai yang dipakai:
-  Pasti Pas, Diamond, Type A, Type B, Non Standard.
+- **Status Level** diambil dari `Ketersediaan Lahan NFR - <Bulan> <Tahun>`
+  (kolom `Kelas SPBU`) dan `Daftar Progres SPBU Pertamina Way 2.0 - 29 Oktober
+  2026` (kolom `KELAS SPBU` pada sheet Pasti Pas & BOA). Nilai yang dipakai:
+  **Pasti Pas Excellent, Pasti Pas Good, Basic**. Peta disimpan di
+  `Data/status_level.csv`; DDMS hanya menjadi fallback untuk SPBU yang belum
+  tercakup.
 - **Tipe SPBU** dari `Ownership` di List/DDMS, dinormalisasi menjadi COCO, CODO,
   DODO, Lainnya. Filter ini juga menjadi warna titik pada semua peta.
 - **Tipe Brand** (Nasional, Lokal, UMKM, Internasional, Pameran) tidak tersedia
@@ -257,16 +260,19 @@ Buka <http://localhost:8501>. Jalankan dari root repo agar path `Data/` benar.
 
 ```bash
 python scripts/build_lead_time.py
+python scripts/build_status_level.py
 python scripts/build_ketersediaan.py
 ```
 
 `build_ketersediaan.py` membutuhkan dua file mentah lokal (tidak di-commit):
-`Ketersediaan Lahan NFR - November 2026.xlsx` dan `List Lembaga Penyalur
+`Ketersediaan Lahan NFR - Desember 2026.xlsx` dan `List Lembaga Penyalur
 13 Oktober 2026.xlsx`. Output-nya adalah versi sanitized di `Data/`.
 
 `build_lokasi.py` membutuhkan `List Lembaga Penyalur 13 Oktober 2026.xlsx`,
 `SPBU_All_34_Provinces_20261016.xlsx`, dan `datatarikanmasterddms_terupdate.xlsx`
-(untuk Status Level), lalu menulis `spbu_master.csv` + `bvt_spbu.csv`.
+(fallback Status Level), lalu menulis `spbu_master.csv` + `bvt_spbu.csv`.
+Status Level utama dibangun lebih dulu oleh `build_status_level.py` dari file
+Ketersediaan dan Daftar Progres Pertamina Way 2.0 (`Data/status_level.csv`).
 
 ### Smoke test
 

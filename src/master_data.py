@@ -14,6 +14,7 @@ from src.wilayah import normalisasi_kolom, selaraskan_kota
 # Cloud memakai cache modul lama setelah redeploy.
 SPBU_MASTER_PATH = DATA_DIR / "spbu_master.csv"
 BVT_PATH = DATA_DIR / "bvt_spbu.csv"
+STATUS_LEVEL_PATH = DATA_DIR / "status_level.csv"
 
 EMPTY_TEXT = {
     "",
@@ -44,10 +45,36 @@ def normalize_id(value) -> str | None:
 
 
 @st.cache_data(show_spinner=False)
+def load_status_level() -> pd.Series:
+    """Peta No. SPBU -> Status Level dari file Ketersediaan + Progres Way 2.0."""
+    if not STATUS_LEVEL_PATH.exists():
+        return pd.Series(dtype="object")
+    df = pd.read_csv(STATUS_LEVEL_PATH, dtype={"No. SPBU": str}, encoding="utf-8-sig")
+    df["No. SPBU"] = df["No. SPBU"].map(normalize_id)
+    df = df.dropna(subset=["No. SPBU", "Status Level"]).drop_duplicates("No. SPBU")
+    return df.set_index("No. SPBU")["Status Level"]
+
+
+def _terapkan_status_level(df: pd.DataFrame) -> pd.DataFrame:
+    """Timpa Status Level lama dengan peta terbaru; sisanya pakai nilai lama."""
+    peta = load_status_level()
+    if peta.empty or "No. SPBU" not in df.columns:
+        return df
+    lama = df["Status Level"] if "Status Level" in df.columns else "Tidak diketahui"
+    df["Status Level"] = df["No. SPBU"].map(peta)
+    if isinstance(lama, pd.Series):
+        df["Status Level"] = df["Status Level"].fillna(lama)
+    else:
+        df["Status Level"] = df["Status Level"].fillna(lama)
+    return df
+
+
+@st.cache_data(show_spinner=False)
 def load_spbu_master() -> pd.DataFrame:
     df = pd.read_csv(SPBU_MASTER_PATH, dtype={"No. SPBU": str}, encoding="utf-8-sig")
     df["No. SPBU"] = df["No. SPBU"].map(normalize_id)
     df = df.dropna(subset=["No. SPBU"]).drop_duplicates("No. SPBU")
+    df = _terapkan_status_level(df)
     df["Latitude"] = pd.to_numeric(df["Latitude"], errors="coerce")
     df["Longitude"] = pd.to_numeric(df["Longitude"], errors="coerce")
     df["Reguler"] = df["Reguler"].astype(str).str.lower().isin(("true", "1", "yes"))
@@ -73,6 +100,7 @@ def load_bvt() -> pd.DataFrame:
     df = pd.read_csv(BVT_PATH, dtype={"No. SPBU": str}, encoding="utf-8-sig")
     df["No. SPBU"] = df["No. SPBU"].map(normalize_id)
     df = df.dropna(subset=["No. SPBU"]).drop_duplicates("No. SPBU")
+    df = _terapkan_status_level(df)
     for kolom in ("Latitude", "Longitude", "Red Count", "Blue Count", "Blue Ocean Score (%)"):
         df[kolom] = pd.to_numeric(df[kolom], errors="coerce")
     df["Reguler"] = df["Reguler"].astype(str).str.lower().isin(("true", "1", "yes"))
@@ -158,6 +186,14 @@ def enrich_with_master(df: pd.DataFrame, include_tipe: bool = True) -> pd.DataFr
 
     if "Status Level" not in hasil.columns:
         hasil["Status Level"] = "Tidak diketahui"
+    else:
+        # "Tidak diketahui" dari file sumber dianggap kosong agar bisa diisi
+        # Status Level terbaru dari master (Ketersediaan + Progres Way 2.0).
+        if "m_Status Level" in hasil.columns:
+            kosong = hasil["Status Level"].isna() | hasil["Status Level"].astype("string").str.strip().eq("Tidak diketahui")
+            isi = kosong & hasil["m_Status Level"].notna()
+            hasil.loc[isi, "Status Level"] = hasil.loc[isi, "m_Status Level"]
+        hasil["Status Level"] = hasil["Status Level"].fillna("Tidak diketahui")
 
     if "Reguler" not in hasil.columns:
         hasil["Reguler"] = hasil["m_Reguler"]
@@ -175,7 +211,7 @@ def enrich_with_master(df: pd.DataFrame, include_tipe: bool = True) -> pd.DataFr
             hasil.loc[mask, target] = hasil.loc[mask, sumber]
 
     hasil = hasil.drop(columns=[c for c in hasil.columns if c.startswith("m_")])
-    return hasil
+    return _terapkan_status_level(hasil)
 
 
 def top_kategori(df: pd.DataFrame, kolom: str, top_n: int = 10) -> pd.DataFrame:

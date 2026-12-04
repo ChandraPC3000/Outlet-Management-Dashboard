@@ -138,6 +138,13 @@ def main() -> None:
     else:
         print("  - Ketersediaan Lahan terbaru tidak ditemukan; dilewati.")
 
+    print("Membangun ulang Data/status_level.csv (Ketersediaan + Progres Way 2.0) ...")
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "build_status_level.py")],
+        cwd=ROOT,
+        check=True,
+    )
+
     print("Membangun ulang Data Lead Time NFR.xlsx ...")
     subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "build_lead_time.py")],

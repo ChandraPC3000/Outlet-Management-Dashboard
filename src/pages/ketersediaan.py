@@ -31,8 +31,12 @@ st.caption(
 )
 
 st.info(
-    "Kolom **harga sewa, tipe SPBU, kelas SPBU, GES, dan fasilitas EV tidak ditampilkan** "
-    "(classified). Nomor PIC diambil dari *List Lembaga Penyalur 13 Oktober 2026*: "
+    "Kolom **harga sewa, tipe SPBU, detail kelas SPBU, GES, dan fasilitas EV tidak ditampilkan** "
+    "(classified). **Status Level** ditampilkan dalam bentuk ringkas "
+    "(Basic / Pasti Pas Good / Pasti Pas Excellent) dari "
+    f"*Ketersediaan Lahan NFR - {KETERSEDIAAN_SNAPSHOT}* "
+    "dan *Daftar Progres SPBU Pertamina Way 2.0 - 29 Oktober 2026*. "
+    "Nomor PIC diambil dari *List Lembaga Penyalur 13 Oktober 2026*: "
     "kolom T (owner/manager) dan kolom V (kantor SPBU).",
 )
 
@@ -298,6 +302,10 @@ with st.expander("Tentang data & format unduhan", expanded=False):
           digabung menjadi satu baris; luasnya dijumlahkan.
         - **PIC:** `Kontak PIC SPBU` = nomor owner/manager (kolom T *List Lembaga
           Penyalur 13 Oktober 2026*), `No Kantor SPBU` = nomor kantor (kolom V).
+        - **Status Level:** `Basic` / `Pasti Pas Good` / `Pasti Pas Excellent`,
+          diambil dari `Ketersediaan Lahan NFR - {KETERSEDIAAN_SNAPSHOT}.xlsx`
+          (kolom `Kelas SPBU`) dan `Daftar Progres SPBU Pertamina Way 2.0 -
+          29 Oktober 2026` (sheet Pasti Pas & BOA).
         - **Format unduhan:** mengikuti contoh *Buat Momoyo* — header biru, grup
           `Volume (KL) / Month` dan `Transaksi / Month`, freeze pane, autofilter,
           plus lembar **Catatan**.
