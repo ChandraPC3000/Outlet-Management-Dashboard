@@ -76,14 +76,15 @@ Occupancy (%) = lahan tersewa ÷ (lahan tersewa + lahan tersedia) × 100
 - Visual: gauge occupancy total, donut SPBU penuh/sebagian/kosong, bar per
   wilayah, heatmap distribusi occupancy, scatter total lahan vs occupancy, serta
   top/bottom 10 SPBU (dengan ambang minimum total lahan).
-- Snapshot: 5.929 SPBU, occupancy weighted **83,2%**, rata-rata per SPBU 82,5%;
-  3.096 SPBU penuh dan 460 SPBU di bawah 50%.
-- Tombol unduh menghasilkan **`nfr_occupancy_per_spbu_November 2026.xlsx`**
-  (XlsxWriter, 2 sheet utama): `Data` berisi daftar lahan SPBU **Reguler**
-  (Tersedia + Tersewa) dengan layout mengikuti `occupancy_nfr_2026-09-04.xlsx`,
-  dan `OR_Lahan` berisi pivot per 8 region + `Grand Total` dengan
-  `Occupancy Rate = Tersewa ÷ Grand Total`. File selalu berisi seluruh SPBU
-  Reguler, tidak mengikuti filter tampilan.
+- Snapshot AgentLand: 5.965 SPBU, occupancy weighted **83,1%**, rata-rata per
+  SPBU 82,5%; 3.133 SPBU penuh dan 462 SPBU di bawah 50%.
+- Tombol unduh menghasilkan **`nfr_occupancy_per_spbu_Desember 2026.xlsx`**
+  (XlsxWriter, 4 sheet): `Data` berisi daftar lahan SPBU **Reguler**
+  (Tersedia + Tersewa), `OR_Lahan` berisi pivot status lahan per 8 region +
+  `Grand Total` (`Occupancy Rate = Tersewa ÷ Grand Total`), `OR_SPBU` berisi
+  **SPBU Memiliki NFR vs SPBU Belum Memiliki NFR** per region + `% Memiliki NFR`,
+  dan `Info`. File selalu berisi seluruh SPBU Reguler, tidak mengikuti filter
+  tampilan.
 
 ## Nilai sewa & management fee
 

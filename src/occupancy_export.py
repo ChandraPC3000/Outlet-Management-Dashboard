@@ -16,6 +16,7 @@ from src.data_loader import (
 )
 from src.master_data import load_bvt, load_spbu_master
 from src.occupancy_data import load_occupancy_lahan
+from src.spbu_universe import load_spbu_universe
 
 REGION_LABEL = {
     "SUMBAGUT": "Sumbagut",
@@ -258,6 +259,50 @@ def build_occupancy_excel() -> bytes:
     tabel = tabel.loc[:, KOLOM]
     tabel = tabel.sort_values(["Region", "No SPBU", "Kode Lahan"], kind="stable")
 
+    # OR_SPBU: SPBU Memiliki NFR vs SPBU Belum Memiliki NFR per Region.
+    universe = load_spbu_universe().copy()
+    region = universe["Region"].replace({"Tidak diketahui": np.nan, "": np.nan})
+    region = region.map(REGION_LABEL).fillna(region)
+    fallback = universe["Provinsi"].map(_region_dari_provinsi)
+    universe["Region"] = region.fillna(fallback).fillna("Tidak diketahui")
+
+    lahan_nfr = lahan[lahan["Status Sewa"].isin(["Tersedia", "Tersewa"])]
+    spbu_nfr = set(lahan_nfr["No. SPBU"].dropna().astype(str))
+    universe["Memiliki NFR"] = universe["No. SPBU"].astype(str).isin(spbu_nfr)
+
+    or_spbu = (
+        universe.groupby("Region", dropna=False)
+        .agg(
+            **{
+                "SPBU Memiliki NFR": ("Memiliki NFR", "sum"),
+                "Grand Total": ("No. SPBU", "nunique"),
+            }
+        )
+        .reset_index()
+    )
+    or_spbu["SPBU Belum Memiliki NFR"] = (
+        or_spbu["Grand Total"] - or_spbu["SPBU Memiliki NFR"]
+    )
+    or_spbu["% Memiliki NFR"] = (
+        or_spbu["SPBU Memiliki NFR"] / or_spbu["Grand Total"].replace(0, np.nan)
+    )
+    or_spbu = or_spbu[
+        [
+            "Region",
+            "SPBU Memiliki NFR",
+            "SPBU Belum Memiliki NFR",
+            "Grand Total",
+            "% Memiliki NFR",
+        ]
+    ]
+    urutan_region = {region: i for i, region in enumerate(REGION_ORDER)}
+    or_spbu["_urut"] = or_spbu["Region"].map(urutan_region).fillna(99)
+    or_spbu = (
+        or_spbu.sort_values(["_urut", "Region"], kind="stable")
+        .drop(columns="_urut")
+        .reset_index(drop=True)
+    )
+
     # Pivot OR_Lahan (count of Status Sewa per region).
     pivot = (
         tabel.groupby(["Region", "Status Sewa"]).size().unstack(fill_value=0)
@@ -277,7 +322,8 @@ def build_occupancy_excel() -> bytes:
     wb = xlsxwriter.Workbook(buffer, {"in_memory": True})
     ws = wb.add_worksheet("Data")
     ws2 = wb.add_worksheet("OR_Lahan")
-    ws3 = wb.add_worksheet("Info")
+    ws3 = wb.add_worksheet("OR_SPBU")
+    ws4 = wb.add_worksheet("Info")
 
     header = wb.add_format(
         {
@@ -431,26 +477,64 @@ def build_occupancy_excel() -> bytes:
     ws2.set_column(1, 3, 14)
     ws2.set_column(4, 4, 18)
 
+    # OR_SPBU pivot.
+    ws3.write(0, 0, "SPBU Memiliki NFR vs Belum", p_header)
+    ws3.write(0, 1, "Status NFR", p_header)
+    for j, nama in enumerate(
+        (
+            "Region",
+            "SPBU Memiliki NFR",
+            "SPBU Belum Memiliki NFR",
+            "Grand Total",
+            "% Memiliki NFR",
+        )
+    ):
+        ws3.write(1, j, nama, p_header)
+    for i, (_, row) in enumerate(or_spbu.iterrows(), start=2):
+        ws3.write(i, 0, row["Region"], p_body)
+        ws3.write_number(i, 1, int(row["SPBU Memiliki NFR"]), p_body)
+        ws3.write_number(i, 2, int(row["SPBU Belum Memiliki NFR"]), p_body)
+        ws3.write_number(i, 3, int(row["Grand Total"]), p_body)
+        ws3.write_number(i, 4, float(row["% Memiliki NFR"]), p_pct)
+    total_spbu_row = 2 + len(or_spbu)
+    total_memiliki = int(or_spbu["SPBU Memiliki NFR"].sum())
+    total_spbu = int(or_spbu["Grand Total"].sum())
+    ws3.write(total_spbu_row, 0, "Grand Total", p_total)
+    ws3.write_number(total_spbu_row, 1, total_memiliki, p_total)
+    ws3.write_number(
+        total_spbu_row, 2, total_spbu - total_memiliki, p_total
+    )
+    ws3.write_number(total_spbu_row, 3, total_spbu, p_total)
+    ws3.write_number(
+        total_spbu_row,
+        4,
+        total_memiliki / max(total_spbu, 1),
+        p_pct_total,
+    )
+    ws3.set_column(0, 0, 20)
+    ws3.set_column(1, 3, 18)
+    ws3.set_column(4, 4, 18)
+
     # Info.
     info_title = wb.add_format({"bold": True, "font_size": 14, "font_color": "#1F4E78"})
     info_bold = wb.add_format({"bold": True})
-    ws3.set_column(0, 0, 26)
-    ws3.set_column(1, 1, 90)
-    ws3.write("A1", "NFR OCCUPANCY PER SPBU", info_title)
+    ws4.set_column(0, 0, 26)
+    ws4.set_column(1, 1, 90)
+    ws4.write("A1", "NFR OCCUPANCY PER SPBU", info_title)
     info = [
-        ("Sumber", "Master Lahan + Izin Prinsip + Sewa Lahan + Ketersediaan Lahan + BVT + List Lembaga Penyalur"),
+        ("Sumber", "AgentLand + Master Lahan + Izin Prinsip + Sewa Lahan + Ketersediaan Lahan + BVT + List Lembaga Penyalur"),
         ("Cakupan", f"{len(tabel):,} baris lahan; {tabel['No SPBU'].nunique():,} SPBU Reguler yang memiliki lahan".replace(",", ".")),
         ("SPBU Reguler", "6.525 SPBU (filter Jenis Lembaga Penyalur = SPBU Reguler)"),
-        ("Status Sewa", "Tersedia + Tersewa (seluruh baris Master Lahan yang berstatus aktif)"),
-        ("Verifikasi Tersewa", "Aktif di Sewa Lahan/Izin Prinsip sudah tercakup sebagai Tersewa di Master Lahan; 1 SPBU (3445602) masih Tersedia di master meski izinnya Beroperasi"),
+        ("Status Sewa", "Tersedia + Tersewa (AgentLand sebagai sumber utama status lahan)"),
         ("Pivot OR_Lahan", "Count Status Sewa per Region + Occupancy Rate = Tersewa / Grand Total"),
+        ("Pivot OR_SPBU", "SPBU Memiliki NFR vs SPBU Belum Memiliki NFR per Region (seluruh SPBU operasional)"),
         ("Catatan volume", "PSO/Non PSO/Transaksi hanya tersedia untuk SPBU yang ada di file Ketersediaan Lahan"),
         ("Catatan GES/EV", "Tidak tersedia di file sanitized; ditandai Tidak Diketahui"),
         ("Catatan region", "Region kosong/Tidak diketahui diisi dari provinsi SPBU (master), lalu dipetakan ke 8 region"),
     ]
     for i, (k, v) in enumerate(info, start=3):
-        ws3.write(i, 0, k, info_bold)
-        ws3.write(i, 1, v)
+        ws4.write(i, 0, k, info_bold)
+        ws4.write(i, 1, v)
 
     wb.close()
     return buffer.getvalue()

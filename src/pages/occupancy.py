@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import streamlit as st
 
 from src import analytics as an
@@ -11,7 +12,7 @@ from src.occupancy_data import load_occupancy_lahan
 from src.config import KETERSEDIAAN_SNAPSHOT
 from src.formatting import format_angka
 from src.map_spbu import render_spbu_map
-from src.occupancy_export import build_occupancy_excel
+from src.occupancy_export import REGION_LABEL, build_occupancy_excel
 from src.spbu_universe import brand_types, load_spbu_universe, spbu_ids_for_brands, universe_ringkasan
 
 izin = load_data_or_stop()
@@ -173,19 +174,19 @@ sudah_lahan = int(univ["Sudah Lahan NFR"].sum())
 belum_lahan = total_univ - sudah_lahan
 pct_sudah = sudah_lahan / total_univ * 100 if total_univ else 0
 
-st.subheader("Kelengkapan Data Lahan NFR")
+st.subheader("OR_SPBU — SPBU Memiliki NFR vs Belum")
 st.caption(
-    "**Terisi Lahan NFR** = SPBU memiliki minimal satu baris lahan di "
+    "**SPBU Memiliki NFR** = SPBU punya minimal satu baris lahan di "
     "**AgentLand**/`NFR Master Lahan` (Tersedia/Tersewa) **atau** berstatus "
     "**Beroperasi** di Sewa Lahan/Izin Prinsip 03-December-2026. "
-    "**Belum terisi sama sekali** = tidak ada di sumber mana pun. "
+    "**SPBU Belum Memiliki NFR** = tidak ada di sumber mana pun. "
     "Angka mengikuti filter di atas."
 )
 
 cakupan1, cakupan2, cakupan3 = st.columns(3)
-cakupan1.metric("SPBU sudah ada lahan NFR", format_angka(sudah_lahan))
-cakupan2.metric("SPBU belum ada lahan NFR", format_angka(belum_lahan))
-cakupan3.metric("% SPBU sudah ada lahan NFR", f"{format_angka(pct_sudah, 1)}%")
+cakupan1.metric("SPBU Memiliki NFR", format_angka(sudah_lahan))
+cakupan2.metric("SPBU Belum Memiliki NFR", format_angka(belum_lahan))
+cakupan3.metric("% SPBU Memiliki NFR", f"{format_angka(pct_sudah, 1)}%")
 st.progress(min(max(pct_sudah / 100, 0.0), 1.0))
 
 kiri, kanan = st.columns([1, 1])
@@ -200,30 +201,58 @@ with kanan:
         univ.groupby("Region", dropna=False)
         .agg(
             **{
-                "Total SPBU": ("No. SPBU", "nunique"),
-                "Sudah Ada Lahan": ("Sudah Lahan NFR", "sum"),
+                "SPBU Memiliki NFR": ("Sudah Lahan NFR", "sum"),
+                "Grand Total": ("No. SPBU", "nunique"),
             }
         )
         .reset_index()
     )
-    cakupan_region["Belum Ada Lahan"] = (
-        cakupan_region["Total SPBU"] - cakupan_region["Sudah Ada Lahan"]
+    cakupan_region["SPBU Belum Memiliki NFR"] = (
+        cakupan_region["Grand Total"] - cakupan_region["SPBU Memiliki NFR"]
     )
-    cakupan_region["% Sudah"] = (
-        cakupan_region["Sudah Ada Lahan"] / cakupan_region["Total SPBU"] * 100
+    cakupan_region["% Memiliki NFR"] = (
+        cakupan_region["SPBU Memiliki NFR"]
+        / cakupan_region["Grand Total"]
+        * 100
     ).round(1)
-    cakupan_region = cakupan_region.sort_values("Total SPBU", ascending=False)
+    cakupan_region = cakupan_region[
+        [
+            "Region",
+            "SPBU Memiliki NFR",
+            "SPBU Belum Memiliki NFR",
+            "Grand Total",
+            "% Memiliki NFR",
+        ]
+    ]
+    cakupan_region["Region"] = (
+        cakupan_region["Region"].map(REGION_LABEL).fillna(cakupan_region["Region"])
+    )
+    cakupan_region = cakupan_region.sort_values("Grand Total", ascending=False)
+    total_row = pd.DataFrame(
+        [
+            {
+                "Region": "Grand Total",
+                "SPBU Memiliki NFR": sudah_lahan,
+                "SPBU Belum Memiliki NFR": belum_lahan,
+                "Grand Total": total_univ,
+                "% Memiliki NFR": round(pct_sudah, 1),
+            }
+        ]
+    )
+    cakupan_region = pd.concat([cakupan_region, total_row], ignore_index=True)
     st.dataframe(
         cakupan_region,
         hide_index=True,
         use_container_width=True,
         height=300,
         column_config={
-            "% Sudah": st.column_config.NumberColumn("% Sudah", format="%.1f%%"),
+            "% Memiliki NFR": st.column_config.NumberColumn(
+                "% Memiliki NFR", format="%.1f%%"
+            ),
         },
     )
 
-with st.expander(f"Daftar {format_angka(belum_lahan)} SPBU belum ada lahan NFR"):
+with st.expander(f"Daftar {format_angka(belum_lahan)} SPBU belum memiliki NFR"):
     belum_df = univ.loc[
         ~univ["Sudah Lahan NFR"],
         [
@@ -361,11 +390,11 @@ with st.expander("Cara menghitung", expanded=False):
           SPBU, bukan merata-ratakan persentase.
         - **Rata-rata per SPBU** ditampilkan terpisah agar terlihat perbedaan antara
           perspektif lahan dan perspektif jumlah outlet.
-        - **Kelengkapan data lahan NFR** menghitung SPBU yang punya minimal satu
-          baris di **AgentLand**/`NFR Master Lahan` atau berstatus **Beroperasi**
-          di Sewa Lahan/Izin Prinsip 03-December-2026. SPBU dengan lahan tetapi
-          occupancy 0% tetap dihitung **sudah terisi**; yang belum terisi adalah
-          SPBU tanpa data lahan maupun tenant aktif.
+        - **OR_SPBU** menghitung SPBU yang punya minimal satu baris di
+          **AgentLand**/`NFR Master Lahan` atau berstatus **Beroperasi** di Sewa
+          Lahan/Izin Prinsip 03-December-2026. SPBU dengan lahan tetapi occupancy
+          0% tetap dihitung **memiliki NFR**; yang belum memiliki NFR adalah SPBU
+          tanpa data lahan maupun tenant aktif.
         - **Sumber utama:** `AgentLand.xls` (database backend, satu baris terbaru
           per `LandCode`). Status `Tersewa`/`Tersedia` diambil dari
           `StatusRental`. Fallback: Master Lahan Desember + Tersewa November.
