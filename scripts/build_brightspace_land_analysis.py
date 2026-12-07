@@ -41,6 +41,23 @@ OUTPUT = Path(r"F:/Analisis_Brightspace_List_Lahan_07-December-2026.xlsx")
 STATUS_TERSEWA = "Tersewa (NFR aktif)"
 STATUS_TERSEDIA = "Tersedia (belum NFR)"
 
+REGION_BY_DIGIT = {
+    "1": "Sumbagut",
+    "2": "Sumbagsel",
+    "3": "JBB",
+    "4": "JBT",
+    "5": "Jatimbalinus",
+    "6": "Kalimantan",
+    "7": "Sulawesi",
+    "8": "Maluku Papua",
+}
+
+
+def _region_fallback(no_spbu: pd.Series, region: pd.Series) -> pd.Series:
+    """Isi Region yang Tidak diketahui dari digit pertama No. SPBU."""
+    digit = no_spbu.astype("string").str.strip().str[0].map(REGION_BY_DIGIT)
+    return region.where(region.ne("Tidak diketahui"), digit).fillna("Tidak diketahui")
+
 
 def _muat_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     mentah = pd.read_excel(SUMBER_LAHAN, sheet_name="Sheet1", dtype={"LandCode": str})
@@ -97,6 +114,7 @@ def _muat_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         df["Region"] = (
             df["Provinsi"].map(_region_dari_provinsi).fillna("Tidak diketahui")
         )
+        df["Region"] = _region_fallback(df["No. SPBU"], df["Region"])
         df["Status NFR"] = df["RentStatName"].map(
             {"Tersewa": STATUS_TERSEWA, "Tersedia": STATUS_TERSEDIA}
         ).fillna(df["RentStatName"])
@@ -175,7 +193,10 @@ def _ringkas_dimensi(
 
 
 def _total_dimensi(
-    tabel: pd.DataFrame, df: pd.DataFrame, label_col: str
+    tabel: pd.DataFrame,
+    df: pd.DataFrame,
+    label_col: str,
+    total_universe: int | None = None,
 ) -> pd.DataFrame:
     total = {col: np.nan for col in tabel.columns}
     total[label_col] = "Grand Total"
@@ -206,6 +227,12 @@ def _total_dimensi(
     total["% SPBU Memiliki NFR"] = (
         total["SPBU Memiliki NFR"] / total["SPBU"] if total["SPBU"] else 0
     )
+    if total_universe is not None and "Total SPBU" in tabel.columns:
+        total["Total SPBU"] = int(total_universe)
+        total["SPBU Tanpa Data Lahan"] = int(total_universe - total["SPBU"])
+        total["% SPBU Punya Data Lahan"] = (
+            total["SPBU"] / total_universe if total_universe else 0
+        )
     return pd.concat([tabel, pd.DataFrame([total])], ignore_index=True)
 
 
@@ -245,7 +272,11 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     # Kelengkapan data lahan terhadap universe SPBU operasional.
     universe = load_spbu_universe().copy()
     universe["No. SPBU"] = universe["No. SPBU"].astype(str).str.strip()
+    region_label = universe["Region"].map(REGION_LABEL).fillna(universe["Region"])
+    universe["Region"] = _region_fallback(universe["No. SPBU"], region_label)
     land_ids = set(df["No. SPBU"].dropna().astype(str))
+    universe_ids = set(universe["No. SPBU"].dropna().astype(str))
+    df_region = df[df["No. SPBU"].astype(str).isin(universe_ids)].copy()
     universe["Punya Data Lahan"] = universe["No. SPBU"].isin(land_ids)
     tanpa_lahan = universe.loc[~universe["Punya Data Lahan"]].copy()
     total_universe = int(universe["No. SPBU"].nunique())
@@ -253,10 +284,56 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     belum_lahan = total_universe - punya_lahan
     reguler_belum_lahan = int(tanpa_lahan["Reguler"].astype(bool).sum())
 
-    region = _ringkas_dimensi(df, ["Region"])
+    region = _ringkas_dimensi(df_region, ["Region"])
+    universe_region = (
+        universe.groupby("Region", dropna=False)["No. SPBU"]
+        .nunique()
+        .rename("Total SPBU")
+    )
+    region = region.merge(
+        universe_region, left_on="Region", right_index=True, how="outer"
+    )
+    region["SPBU"] = region["SPBU"].fillna(0).astype(int)
+    region["Total SPBU"] = region["Total SPBU"].fillna(0).astype(int)
+    region["SPBU Tanpa Data Lahan"] = region["Total SPBU"] - region["SPBU"]
+    region["% SPBU Punya Data Lahan"] = (
+        region["SPBU"] / region["Total SPBU"].replace(0, np.nan)
+    )
+    for col in (
+        "Lahan",
+        "Lahan Tersewa",
+        "Lahan Tersedia",
+        "Luas Total (m2)",
+        "Luas Tersewa (m2)",
+        "Luas Tersedia (m2)",
+        "SPBU Memiliki NFR",
+        "SPBU Belum Memiliki NFR",
+    ):
+        region[col] = region[col].fillna(0)
+    region = region[
+        [
+            "Region",
+            "SPBU",
+            "SPBU Tanpa Data Lahan",
+            "Total SPBU",
+            "% SPBU Punya Data Lahan",
+            "Lahan",
+            "Lahan Tersewa",
+            "Lahan Tersedia",
+            "Luas Total (m2)",
+            "Luas Tersewa (m2)",
+            "Luas Tersedia (m2)",
+            "Median Luas (m2)",
+            "SPBU Memiliki NFR",
+            "SPBU Belum Memiliki NFR",
+            "% Lahan Tersewa",
+            "% Luas Tersewa",
+            "% SPBU Memiliki NFR",
+        ]
+    ]
     region["_u"] = region["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
     region = region.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
-    region = _total_dimensi(region, df, "Region")
+    region = _total_dimensi(region, df_region, "Region", total_universe=total_universe)
 
     provinsi = _ringkas_dimensi(df, ["Region", "Provinsi"])
     provinsi["_u"] = provinsi["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
@@ -552,7 +629,8 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
             ("Duplikat LandCode", f"{duplikat_baris:,} baris berlebih; {duplikat_kode:,} kode punya lebih dari satu baris. Untuk analisis dipakai record dengan `IdAgentLand_PK` terbaru.".replace(",", ".")),
             ("No. SPBU", "Diambil dari prefix `LandCode` sebelum tanda `-` (contoh `11201101-IN-001` → `11201101`)."),
             ("Atribut SPBU", "Region, Provinsi, Kota/Kab, Status Level, dan Jenis Lembaga Penyalur diambil dari `Data/spbu_master.csv` berdasarkan No. SPBU."),
-            ("Region", "Dibentuk dari Provinsi yang dinormalisasi lalu dipetakan ke 8 region operasional."),
+            ("Region", "Dibentuk dari Provinsi yang dinormalisasi lalu dipetakan ke 8 region operasional. Jika Region masih `Tidak diketahui`, dipakai digit pertama No. SPBU: 1 Sumbagut, 2 Sumbagsel, 3 JBB, 4 JBT, 5 Jatimbalinus, 6 Kalimantan, 7 Sulawesi, 8 Maluku Papua."),
+            ("SPBU di luar universe", "Satu prefix `LandCode` (`2A36170`) tidak ada di universe SPBU. Barisnya tetap ada di `Data Lahan`/`Data Mentah`, tetapi tidak dihitung di `Per Region` agar total universe tetap 6.591."),
             ("Tersewa", "`RentStatName = Tersewa`; ditampilkan sebagai **Tersewa (NFR aktif)**."),
             ("Tersedia", "`RentStatName = Tersedia`; ditampilkan sebagai **Tersedia (belum NFR)**. Status administratif, bukan ukuran fisik lahan kosong."),
             ("SPBU Memiliki NFR", "SPBU dengan minimal satu lahan `Tersewa`."),
@@ -630,11 +708,11 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         "Per Region",
         region,
         "ANALISIS LAHAN PER REGION",
-        "SPBU, lahan, luas, dan kelengkapan NFR per region.",
-        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        "SPBU, lahan, luas, dan kelengkapan NFR per region. Termasuk SPBU yang belum punya data lahan.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR", "% SPBU Punya Data Lahan"),
         money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
-        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
-        widths={"Region": 18},
+        int_cols=("SPBU", "SPBU Tanpa Data Lahan", "Total SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Region": 18, "SPBU Tanpa Data Lahan": 20, "Total SPBU": 12},
         total_row=True,
         height=17,
     )
