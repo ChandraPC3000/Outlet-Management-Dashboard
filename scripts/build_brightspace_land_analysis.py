@@ -354,8 +354,14 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     agent_landcode_kosong = 0
     agent_harga_rows = 0
     agent_harga_unik_count = 0
-    agent_aktif_rows = 0
-    agent_aktif_unik_count = 0
+    agent_tidak_aktif_rows = 0
+    agent_tidak_aktif_unik_count = 0
+    agent_status1_rows = 0
+    agent_status1_unik = 0
+    agent_status3_rows = 0
+    agent_status3_unik = 0
+    agent_status4_rows = 0
+    agent_status4_unik = 0
     if SUMBER_AGENTLAND.exists():
         agent = pd.read_excel(SUMBER_AGENTLAND, engine="xlrd")
         agent["IdAgentLand_PK"] = pd.to_numeric(
@@ -380,8 +386,14 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         agent_harga_unik_count = int(
             ((agent_harga_u > 0) & (agent_harga_u < 1000)).sum()
         )
-        agent_aktif_rows = int((agent_approval == 2).sum())
-        agent_aktif_unik_count = int((agent_approval_u == 2).sum())
+        agent_tidak_aktif_rows = int((agent_approval != 2).sum())
+        agent_tidak_aktif_unik_count = int((agent_approval_u != 2).sum())
+        agent_status1_rows = int((agent_approval == 1).sum())
+        agent_status1_unik = int((agent_approval_u == 1).sum())
+        agent_status3_rows = int((agent_approval == 3).sum())
+        agent_status3_unik = int((agent_approval_u == 3).sum())
+        agent_status4_rows = int((agent_approval == 4).sum())
+        agent_status4_unik = int((agent_approval_u == 4).sum())
 
     # Data SPBU NFR + lat/lot (poin analisis 4).
     df_spbu_nfr = pd.read_excel(SUMBER_SPBU_NFR, dtype={"AgentNo": str})
@@ -709,7 +721,10 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
             ("1b", "Kode lahan kosong", "AgentLand.xls", agent_landcode_kosong, 0, None, "Baris dengan LandCode null; tidak ada kode lahan."),
             ("2a", "Harga sewa > 0 dan < Rp1.000", "stp_Bright_List_Lahan.xlsx (RentalPrice)", stp_harga_rows, stp_harga_unik_count, None, "Harga 0 dikecualikan karena tidak tampil di Brightspace."),
             ("2b", "Harga sewa > 0 dan < Rp1.000", "AgentLand.xls (Harga)", agent_harga_rows, agent_harga_unik_count, None, "Harga 0 dikecualikan."),
-            ("3", "Lahan aktif (StatusApprovalId = 2)", "AgentLand.xls", agent_aktif_rows, agent_aktif_unik_count, None, "StatusApprovalId 2 = Disetujui/aktif."),
+            ("3", "Lahan tidak aktif (StatusApprovalId ≠ 2)", "AgentLand.xls", agent_tidak_aktif_rows, agent_tidak_aktif_unik_count, None, "StatusApprovalId selain 2 = tidak aktif."),
+            ("3a", "- StatusApprovalId = 1", "AgentLand.xls", agent_status1_rows, agent_status1_unik, None, "Tidak aktif."),
+            ("3b", "- StatusApprovalId = 3", "AgentLand.xls", agent_status3_rows, agent_status3_unik, None, "Tidak aktif."),
+            ("3c", "- StatusApprovalId = 4", "AgentLand.xls", agent_status4_rows, agent_status4_unik, None, "Tidak aktif."),
             ("4", "Total SPBU di SPBU_NFR.xlsx", "SPBU_NFR.xlsx", None, None, total_spbu_nfr, "Total mengikuti file SPBU_NFR."),
             ("4a", "SPBU punya lat/lot valid", "SPBU_NFR.xlsx", None, None, valid_latlot, "Latitude/longitude dalam rentang Indonesia dan bukan 0."),
             ("4b", "SPBU tanpa lat/lot valid", "SPBU_NFR.xlsx", None, None, tanpa_latlot, "Lat/lot kosong, 0, atau di luar rentang."),
