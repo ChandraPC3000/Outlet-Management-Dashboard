@@ -1,0 +1,705 @@
+"""Analisis Excel lengkap data lahan Brightspace (`stp_Bright_List_Lahan.xlsx`).
+
+Sumber:
+  F:/stp_Bright_List_Lahan.xlsx (sheet `Sheet1`)
+  F:/stp_Bright_List_SPBU.xlsx (atribut SPBU/Region; fallback master)
+  Data/spbu_master.csv (atribut wilayah & status level)
+
+Output:
+  F:/Analisis_Brightspace_List_Lahan_07-December-2026.xlsx
+
+Basis:
+  - `Data Lahan`: satu baris per `LandCode` (duplikat diambil record terbaru
+    berdasarkan `IdAgentLand_PK`).
+  - `Data Mentah`: seluruh baris sumber, dengan penanda duplikat.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import xlsxwriter  # noqa: E402
+
+from build_brightspace_list_analysis import _format_sheet  # noqa: E402
+from src.occupancy_export import REGION_ORDER, _region_dari_provinsi  # noqa: E402
+from src.wilayah import normalisasi_kota, normalisasi_provinsi  # noqa: E402
+
+SUMBER_LAHAN = Path(r"F:/stp_Bright_List_Lahan.xlsx")
+SUMBER_SPBU = Path(r"F:/stp_Bright_List_SPBU.xlsx")
+MASTER = ROOT / "Data" / "spbu_master.csv"
+OUTPUT = Path(r"F:/Analisis_Brightspace_List_Lahan_07-December-2026.xlsx")
+
+STATUS_TERSEWA = "Tersewa (NFR aktif)"
+STATUS_TERSEDIA = "Tersedia (belum NFR)"
+
+
+def _muat_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    mentah = pd.read_excel(SUMBER_LAHAN, sheet_name="Sheet1", dtype={"LandCode": str})
+    mentah.columns = [str(c).strip() for c in mentah.columns]
+    mentah["LandCode"] = mentah["LandCode"].astype("string").str.strip()
+    mentah["No. SPBU"] = (
+        mentah["LandCode"].astype("string").str.split("-").str[0].str.strip()
+    )
+    mentah["IdAgentLand_PK"] = pd.to_numeric(
+        mentah["IdAgentLand_PK"], errors="coerce"
+    )
+    for col in ("LandArea", "RentalPrice", "HargaMulai", "lat", "lng"):
+        mentah[col] = pd.to_numeric(mentah[col], errors="coerce")
+
+    # Satu baris per LandCode; ambil record terbaru.
+    unik = (
+        mentah.sort_values("IdAgentLand_PK", kind="stable")
+        .drop_duplicates("LandCode", keep="last")
+        .copy()
+    )
+
+    master = pd.read_csv(MASTER, dtype={"No. SPBU": str}, encoding="utf-8-sig")
+    master["No. SPBU"] = master["No. SPBU"].astype(str).str.strip()
+    atr = master[
+        [
+            "No. SPBU",
+            "Nama SPBU",
+            "Provinsi",
+            "Kota/Kabupaten",
+            "Status Level",
+            "Jenis Lembaga Penyalur",
+            "Reguler",
+        ]
+    ].rename(columns={"Kota/Kabupaten": "Kota/Kabupaten_master"})
+    atr = atr.drop_duplicates("No. SPBU")
+
+    for df in (mentah, unik):
+        gabung = df.merge(atr, on="No. SPBU", how="left")
+        df.drop(columns=[c for c in df.columns if c not in gabung.columns and False], inplace=True)
+        # Salin atribut hasil merge.
+        for col in (
+            "Nama SPBU",
+            "Provinsi",
+            "Kota/Kabupaten_master",
+            "Status Level",
+            "Jenis Lembaga Penyalur",
+            "Reguler",
+        ):
+            df[col] = gabung[col].values
+
+    for df in (mentah, unik):
+        df["Provinsi"] = df["Provinsi"].map(normalisasi_provinsi)
+        df["Kota/Kab"] = df["Kota/Kabupaten_master"].map(normalisasi_kota)
+        df["Region"] = (
+            df["Provinsi"].map(_region_dari_provinsi).fillna("Tidak diketahui")
+        )
+        df["Status NFR"] = df["RentStatName"].map(
+            {"Tersewa": STATUS_TERSEWA, "Tersedia": STATUS_TERSEDIA}
+        ).fillna(df["RentStatName"])
+        df["Posisi Lahan"] = df["LandPosition"].map(
+            {"IN": "Dalam SPBU (IN)", "OU": "Luar SPBU (OU)"}
+        ).fillna(df["LandPosition"].fillna("Tidak diketahui"))
+        df["Periode Sewa"] = df["RentalPeriodName"].map(
+            {"Tahun": "Per Tahun", "Bulan": "Per Bulan"}
+        ).fillna(df["RentalPeriodName"].fillna("Tidak diketahui"))
+        df["Luas (m2)"] = df["LandArea"].fillna(0.0)
+        df["Harga Sewa (Rp)"] = df["RentalPrice"].fillna(0.0)
+
+    mentah["Duplikat LandCode"] = np.where(
+        mentah.duplicated("LandCode", keep=False), "Ya", "Tidak"
+    )
+    return mentah, unik, master
+
+
+def _ringkas_dimensi(
+    df: pd.DataFrame, dimensi: list[str]
+) -> pd.DataFrame:
+    grouped = (
+        df.groupby(dimensi, dropna=False)
+        .agg(
+            **{
+                "SPBU": ("No. SPBU", "nunique"),
+                "Lahan": ("LandCode", "nunique"),
+                "Lahan Tersewa": (
+                    "RentStatName",
+                    lambda s: int(s.eq("Tersewa").sum()),
+                ),
+                "Lahan Tersedia": (
+                    "RentStatName",
+                    lambda s: int(s.eq("Tersedia").sum()),
+                ),
+                "Luas Total (m2)": ("Luas (m2)", "sum"),
+                "Luas Tersewa (m2)": (
+                    "Luas (m2)",
+                    lambda s: float(s[df.loc[s.index, "RentStatName"].eq("Tersewa")].sum()),
+                ),
+                "Luas Tersedia (m2)": (
+                    "Luas (m2)",
+                    lambda s: float(s[df.loc[s.index, "RentStatName"].eq("Tersedia")].sum()),
+                ),
+                "Median Luas (m2)": ("Luas (m2)", "median"),
+            }
+        )
+        .reset_index()
+    )
+    memiliki = (
+        df.loc[df["RentStatName"].eq("Tersewa")]
+        .groupby(dimensi)["No. SPBU"]
+        .nunique()
+        .rename("SPBU Memiliki NFR")
+    )
+    grouped = grouped.merge(
+        memiliki, left_on=dimensi, right_index=True, how="left"
+    )
+    grouped["SPBU Memiliki NFR"] = (
+        grouped["SPBU Memiliki NFR"].fillna(0).astype(int)
+    )
+    grouped["SPBU Belum Memiliki NFR"] = (
+        grouped["SPBU"] - grouped["SPBU Memiliki NFR"]
+    )
+    grouped["% Lahan Tersewa"] = (
+        grouped["Lahan Tersewa"] / grouped["Lahan"].replace(0, np.nan)
+    )
+    grouped["% Luas Tersewa"] = (
+        grouped["Luas Tersewa (m2)"]
+        / grouped["Luas Total (m2)"].replace(0, np.nan)
+    )
+    grouped["% SPBU Memiliki NFR"] = (
+        grouped["SPBU Memiliki NFR"] / grouped["SPBU"].replace(0, np.nan)
+    )
+    return grouped
+
+
+def _total_dimensi(
+    tabel: pd.DataFrame, df: pd.DataFrame, label_col: str
+) -> pd.DataFrame:
+    total = {col: np.nan for col in tabel.columns}
+    total[label_col] = "Grand Total"
+    total["SPBU"] = int(df["No. SPBU"].nunique())
+    total["Lahan"] = int(df["LandCode"].nunique())
+    total["Lahan Tersewa"] = int(df["RentStatName"].eq("Tersewa").sum())
+    total["Lahan Tersedia"] = int(df["RentStatName"].eq("Tersedia").sum())
+    total["Luas Total (m2)"] = float(df["Luas (m2)"].sum())
+    total["Luas Tersewa (m2)"] = float(
+        df.loc[df["RentStatName"].eq("Tersewa"), "Luas (m2)"].sum()
+    )
+    total["Luas Tersedia (m2)"] = float(
+        df.loc[df["RentStatName"].eq("Tersedia"), "Luas (m2)"].sum()
+    )
+    total["Median Luas (m2)"] = float(df["Luas (m2)"].median())
+    total["SPBU Memiliki NFR"] = int(
+        df.loc[df["RentStatName"].eq("Tersewa"), "No. SPBU"].nunique()
+    )
+    total["SPBU Belum Memiliki NFR"] = total["SPBU"] - total["SPBU Memiliki NFR"]
+    total["% Lahan Tersewa"] = (
+        total["Lahan Tersewa"] / total["Lahan"] if total["Lahan"] else 0
+    )
+    total["% Luas Tersewa"] = (
+        total["Luas Tersewa (m2)"] / total["Luas Total (m2)"]
+        if total["Luas Total (m2)"]
+        else 0
+    )
+    total["% SPBU Memiliki NFR"] = (
+        total["SPBU Memiliki NFR"] / total["SPBU"] if total["SPBU"] else 0
+    )
+    return pd.concat([tabel, pd.DataFrame([total])], ignore_index=True)
+
+
+def _total_harga(tabel: pd.DataFrame, df: pd.DataFrame, label_col: str) -> pd.DataFrame:
+    total = {col: np.nan for col in tabel.columns}
+    total[label_col] = "Grand Total"
+    total["Jumlah Lahan"] = int(len(df))
+    total["Harga Terendah"] = float(df["Harga Sewa (Rp)"].min())
+    total["Median Harga"] = float(df["Harga Sewa (Rp)"].median())
+    total["Rata-rata Harga"] = float(df["Harga Sewa (Rp)"].mean())
+    total["Harga Tertinggi"] = float(df["Harga Sewa (Rp)"].max())
+    return pd.concat([tabel, pd.DataFrame([total])], ignore_index=True)
+
+
+def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
+    mentah, df, _ = _muat_data()
+
+    total_spbu = int(df["No. SPBU"].nunique())
+    total_lahan = int(df["LandCode"].nunique())
+    total_mentah = int(len(mentah))
+    duplikat_baris = int(len(mentah) - total_lahan)
+    duplikat_kode = int(
+        mentah.loc[mentah["Duplikat LandCode"].eq("Ya"), "LandCode"].nunique()
+    )
+    tersewa = int(df["RentStatName"].eq("Tersewa").sum())
+    tersedia = int(df["RentStatName"].eq("Tersedia").sum())
+    luas_total = float(df["Luas (m2)"].sum())
+    luas_tersewa = float(
+        df.loc[df["RentStatName"].eq("Tersewa"), "Luas (m2)"].sum()
+    )
+    luas_tersedia = float(
+        df.loc[df["RentStatName"].eq("Tersedia"), "Luas (m2)"].sum()
+    )
+    spbu_nfr = int(df.loc[df["RentStatName"].eq("Tersewa"), "No. SPBU"].nunique())
+    spbu_belum = total_spbu - spbu_nfr
+
+    region = _ringkas_dimensi(df, ["Region"])
+    region["_u"] = region["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
+    region = region.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
+    region = _total_dimensi(region, df, "Region")
+
+    provinsi = _ringkas_dimensi(df, ["Region", "Provinsi"])
+    provinsi["_u"] = provinsi["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
+    provinsi = provinsi.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
+    provinsi = _total_dimensi(provinsi, df, "Region")
+
+    kota = _ringkas_dimensi(df, ["Region", "Provinsi", "Kota/Kab"])
+    kota["_u"] = kota["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
+    kota = kota.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
+    kota = _total_dimensi(kota, df, "Region")
+
+    level = _ringkas_dimensi(df, ["Status Level"])
+    level = level.sort_values("Lahan", ascending=False)
+    level = _total_dimensi(level, df, "Status Level")
+
+    posisi = _ringkas_dimensi(df, ["Posisi Lahan"])
+    posisi = posisi.sort_values("Lahan", ascending=False)
+    posisi = _total_dimensi(posisi, df, "Posisi Lahan")
+
+    periode = _ringkas_dimensi(df, ["Periode Sewa"])
+    periode = periode.sort_values("Lahan", ascending=False)
+    periode = _total_dimensi(periode, df, "Periode Sewa")
+
+    harga_region = (
+        df.groupby("Region", dropna=False)
+        .agg(
+            **{
+                "Jumlah Lahan": ("LandCode", "size"),
+                "Harga Terendah": ("Harga Sewa (Rp)", "min"),
+                "Median Harga": ("Harga Sewa (Rp)", "median"),
+                "Rata-rata Harga": ("Harga Sewa (Rp)", "mean"),
+                "Harga Tertinggi": ("Harga Sewa (Rp)", "max"),
+            }
+        )
+        .reset_index()
+    )
+    harga_region["_u"] = harga_region["Region"].map(
+        {r: i for i, r in enumerate(REGION_ORDER)}
+    )
+    harga_region = harga_region.sort_values(["_u", "Region"]).drop(columns="_u")
+    harga_region = _total_harga(harga_region, df, "Region")
+
+    harga_status = (
+        df.groupby("Status NFR", dropna=False)
+        .agg(
+            **{
+                "Jumlah Lahan": ("LandCode", "size"),
+                "Harga Terendah": ("Harga Sewa (Rp)", "min"),
+                "Median Harga": ("Harga Sewa (Rp)", "median"),
+                "Rata-rata Harga": ("Harga Sewa (Rp)", "mean"),
+                "Harga Tertinggi": ("Harga Sewa (Rp)", "max"),
+            }
+        )
+        .reset_index()
+    )
+    harga_status = _total_harga(harga_status, df, "Status NFR")
+
+    spbu = (
+        df.groupby("No. SPBU", dropna=False)
+        .agg(
+            **{
+                "Nama SPBU": ("Nama SPBU", "first"),
+                "Region": ("Region", "first"),
+                "Provinsi": ("Provinsi", "first"),
+                "Kota/Kab": ("Kota/Kab", "first"),
+                "Status Level": ("Status Level", "first"),
+                "Jenis Lembaga Penyalur": ("Jenis Lembaga Penyalur", "first"),
+                "Reguler": ("Reguler", "first"),
+                "Jumlah Lahan": ("LandCode", "size"),
+                "Lahan Tersewa": (
+                    "RentStatName",
+                    lambda s: int(s.eq("Tersewa").sum()),
+                ),
+                "Lahan Tersedia": (
+                    "RentStatName",
+                    lambda s: int(s.eq("Tersedia").sum()),
+                ),
+                "Luas Total (m2)": ("Luas (m2)", "sum"),
+                "Luas Tersewa (m2)": (
+                    "Luas (m2)",
+                    lambda s: float(s[df.loc[s.index, "RentStatName"].eq("Tersewa")].sum()),
+                ),
+                "Harga Median (Rp)": ("Harga Sewa (Rp)", "median"),
+            }
+        )
+        .reset_index()
+    )
+    spbu["Status NFR"] = np.where(
+        spbu["Lahan Tersewa"] > 0, "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"
+    )
+    spbu["Occupancy Lahan (%)"] = (
+        spbu["Lahan Tersewa"] / spbu["Jumlah Lahan"].replace(0, np.nan)
+    )
+    spbu["Occupancy Luas (%)"] = (
+        spbu["Luas Tersewa (m2)"] / spbu["Luas Total (m2)"].replace(0, np.nan)
+    )
+    spbu["Reguler"] = spbu["Reguler"].fillna(False).map({True: "Ya", False: "Tidak"})
+    spbu = spbu.sort_values(
+        ["Region", "Provinsi", "Kota/Kab", "No. SPBU"], kind="stable"
+    )
+
+    top_region = region[region["Region"].ne("Grand Total")].sort_values(
+        "Lahan", ascending=False
+    ).iloc[0]
+    top_prov = provinsi[provinsi["Provinsi"].notna()].sort_values(
+        "Lahan", ascending=False
+    ).iloc[0]
+    top_kota = kota[kota["Kota/Kab"].notna()].sort_values(
+        "Lahan", ascending=False
+    ).iloc[0]
+    top_level = level[level["Status Level"].ne("Grand Total")].sort_values(
+        "Lahan", ascending=False
+    ).iloc[0]
+    top_posisi = posisi[posisi["Posisi Lahan"].ne("Grand Total")].sort_values(
+        "Lahan", ascending=False
+    ).iloc[0]
+
+    ringkasan = pd.DataFrame(
+        [
+            ("Jumlah SPBU unik", total_spbu, "Prefix `LandCode` (No. SPBU)"),
+            ("Jumlah lahan unik", total_lahan, "Satu `LandCode` setelah deduplikasi"),
+            ("Total baris mentah", total_mentah, "Sebelum deduplikasi"),
+            ("Baris duplikat LandCode", duplikat_baris, f"{duplikat_kode:,} kode punya >1 baris".replace(",", ".")),
+            ("Lahan Tersewa", tersewa, STATUS_TERSEWA),
+            ("Lahan Tersedia", tersedia, STATUS_TERSEDIA),
+            ("% Lahan Tersewa", tersewa / total_lahan if total_lahan else 0, "Basis jumlah lahan"),
+            ("Luas total (m2)", luas_total, "Termasuk outlier luas"),
+            ("Median luas (m2)", float(df["Luas (m2)"].median()), "Lebih tahan outlier"),
+            ("Luas Tersewa (m2)", luas_tersewa, ""),
+            ("Luas Tersedia (m2)", luas_tersedia, ""),
+            ("% Luas Tersewa", luas_tersewa / luas_total if luas_total else 0, "Basis luas; hati-hati outlier"),
+            ("SPBU Memiliki NFR", spbu_nfr, "Punya minimal 1 lahan Tersewa"),
+            ("SPBU Belum Memiliki NFR", spbu_belum, "Tidak punya lahan Tersewa"),
+            ("% SPBU Memiliki NFR", spbu_nfr / total_spbu if total_spbu else 0, "SPBU memiliki NFR ÷ total SPBU"),
+            ("Jumlah Region", int(df.loc[df["Region"].ne("Tidak diketahui"), "Region"].nunique()), "8 region operasional + Tidak diketahui"),
+            ("Jumlah Provinsi", int(df.loc[df["Provinsi"].ne("Tidak diketahui"), "Provinsi"].nunique()), ""),
+            ("Jumlah Kab/Kota", int(df.loc[df["Kota/Kab"].ne("Tidak diketahui"), "Kota/Kab"].nunique()), ""),
+            ("Jumlah Status Level", int(df["Status Level"].nunique()), ""),
+            ("Harga Terendah (Rp)", float(df["Harga Sewa (Rp)"].min()), "Seluruh lahan unik"),
+            ("Median Harga (Rp)", float(df["Harga Sewa (Rp)"].median()), ""),
+            ("Harga Tertinggi (Rp)", float(df["Harga Sewa (Rp)"].max()), "Ada outlier"),
+            ("Region dengan lahan terbanyak", f"{top_region['Region']} ({int(top_region['Lahan']):,})".replace(",", "."), ""),
+            ("Provinsi dengan lahan terbanyak", f"{top_prov['Provinsi']} ({int(top_prov['Lahan']):,})".replace(",", "."), ""),
+            ("Kab/Kota dengan lahan terbanyak", f"{top_kota['Kota/Kab']} ({int(top_kota['Lahan']):,})".replace(",", "."), ""),
+            ("Status Level dengan lahan terbanyak", f"{top_level['Status Level']} ({int(top_level['Lahan']):,})".replace(",", "."), ""),
+            ("Posisi lahan terbanyak", f"{top_posisi['Posisi Lahan']} ({int(top_posisi['Lahan']):,})".replace(",", "."), ""),
+            ("Lahan > 100.000 m2", int((df["Luas (m2)"] > 100000).sum()), "Perlu dicek sebagai outlier"),
+        ],
+        columns=["Metrik", "Nilai", "Keterangan"],
+    )
+
+    data_lahan = df[
+        [
+            "No. SPBU",
+            "LandCode",
+            "Region",
+            "Provinsi",
+            "Kota/Kab",
+            "Nama SPBU",
+            "Status Level",
+            "Jenis Lembaga Penyalur",
+            "Reguler",
+            "RentStatName",
+            "Status NFR",
+            "Luas (m2)",
+            "Harga Sewa (Rp)",
+            "Posisi Lahan",
+            "Periode Sewa",
+            "FloorPosition",
+            "LandName",
+            "LandDescription",
+            "lat",
+            "lng",
+            "Address",
+            "IdAgentLand_PK",
+            "IdAgent_FK",
+            "NearMe",
+        ]
+    ].rename(
+        columns={
+            "LandCode": "Kode Lahan",
+            "Reguler": "SPBU Reguler",
+            "RentStatName": "Status Sewa",
+            "lat": "Latitude",
+            "lng": "Longitude",
+            "Address": "Alamat",
+            "FloorPosition": "Posisi Lantai",
+        }
+    )
+    data_lahan["SPBU Reguler"] = (
+        data_lahan["SPBU Reguler"].fillna(False).map({True: "Ya", False: "Tidak"})
+    )
+    data_lahan = data_lahan.sort_values(
+        ["Region", "Provinsi", "Kota/Kab", "No. SPBU", "Kode Lahan"],
+        kind="stable",
+    ).reset_index(drop=True)
+
+    data_mentah = mentah[
+        [
+            "No. SPBU",
+            "LandCode",
+            "Region",
+            "Provinsi",
+            "Kota/Kab",
+            "RentStatName",
+            "Status NFR",
+            "Duplikat LandCode",
+            "LandArea",
+            "RentalPrice",
+            "LandPosition",
+            "RentalPeriodName",
+            "IdAgentLand_PK",
+            "IdAgent_FK",
+            "Address",
+        ]
+    ].rename(
+        columns={
+            "LandCode": "Kode Lahan",
+            "RentStatName": "Status Sewa",
+            "LandArea": "Luas (m2)",
+            "RentalPrice": "Harga Sewa (Rp)",
+            "LandPosition": "Posisi Lahan",
+            "RentalPeriodName": "Periode Sewa",
+            "Address": "Alamat",
+        }
+    )
+    data_mentah = data_mentah.sort_values(
+        ["Region", "Provinsi", "Kota/Kab", "No. SPBU", "Kode Lahan", "IdAgentLand_PK"],
+        kind="stable",
+    ).reset_index(drop=True)
+
+    top_luas = df.nlargest(50, "Luas (m2)")[
+        [
+            "No. SPBU",
+            "LandCode",
+            "Region",
+            "Provinsi",
+            "Kota/Kab",
+            "RentStatName",
+            "Status NFR",
+            "Luas (m2)",
+            "Harga Sewa (Rp)",
+            "Posisi Lahan",
+            "Periode Sewa",
+        ]
+    ].rename(
+        columns={
+            "LandCode": "Kode Lahan",
+            "RentStatName": "Status Sewa",
+        }
+    )
+
+    metodologi = pd.DataFrame(
+        [
+            ("Sumber data", f"`{sumber_lahan.name}`, sheet `Sheet1`"),
+            ("Jumlah baris sumber", f"{total_mentah:,} baris".replace(",", ".")),
+            ("Jumlah lahan unik", f"{total_lahan:,} `LandCode`".replace(",", ".")),
+            ("Duplikat LandCode", f"{duplikat_baris:,} baris berlebih; {duplikat_kode:,} kode punya lebih dari satu baris. Untuk analisis dipakai record dengan `IdAgentLand_PK` terbaru.".replace(",", ".")),
+            ("No. SPBU", "Diambil dari prefix `LandCode` sebelum tanda `-` (contoh `11201101-IN-001` → `11201101`)."),
+            ("Atribut SPBU", "Region, Provinsi, Kota/Kab, Status Level, dan Jenis Lembaga Penyalur diambil dari `Data/spbu_master.csv` berdasarkan No. SPBU."),
+            ("Region", "Dibentuk dari Provinsi yang dinormalisasi lalu dipetakan ke 8 region operasional."),
+            ("Tersewa", "`RentStatName = Tersewa`; ditampilkan sebagai **Tersewa (NFR aktif)**."),
+            ("Tersedia", "`RentStatName = Tersedia`; ditampilkan sebagai **Tersedia (belum NFR)**. Status administratif, bukan ukuran fisik lahan kosong."),
+            ("SPBU Memiliki NFR", "SPBU dengan minimal satu lahan `Tersewa`."),
+            ("SPBU Belum Memiliki NFR", "SPBU yang tidak punya lahan `Tersewa`."),
+            ("Luas", "`LandArea` dalam m². Ada outlier sangat besar (maks 2.223.360 m²), sehingga median lebih aman daripada rata-rata."),
+            ("Harga", "`RentalPrice`/`HargaMulai` adalah harga sewa per baris; bukan harga per m² dan bukan nilai kontrak final."),
+            ("Posisi Lahan", "`IN` = di dalam SPBU; `OU` = di luar SPBU."),
+            ("Periode Sewa", "`Tahun` = per tahun; `Bulan` = per bulan."),
+            ("Alamat/LandName", "Sebagian teks dari sumber ter-obfuscate; tidak dipakai untuk analisis wilayah."),
+            ("Basis Data Lahan vs Data Mentah", "`Data Lahan` sudah deduplikasi per `LandCode`; `Data Mentah` memuat semua baris untuk audit."),
+        ],
+        columns=["Topik", "Penjelasan"],
+    )
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    wb = xlsxwriter.Workbook(output, {"in_memory": True})
+    _format_sheet(
+        wb,
+        "Ringkasan",
+        ringkasan,
+        "RINGKASAN BRIGHTSPACE — LAHAN",
+        f"Sumber: {sumber_lahan.name} · {total_spbu:,} SPBU · {total_lahan:,} lahan unik".replace(",", "."),
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas total (m2)", "Median luas (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Harga Terendah (Rp)", "Median Harga (Rp)", "Harga Tertinggi (Rp)"),
+        int_cols=("Jumlah SPBU unik", "Jumlah lahan unik", "Total baris mentah", "Baris duplikat LandCode", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR", "Jumlah Region", "Jumlah Provinsi", "Jumlah Kab/Kota", "Jumlah Status Level", "Lahan > 100.000 m2"),
+        widths={"Metrik": 38, "Nilai": 22, "Keterangan": 60},
+        height=17,
+    )
+    _format_sheet(
+        wb,
+        "Data Lahan",
+        data_lahan,
+        "DATA LAHAN BRIGHTSPACE",
+        "Satu baris per LandCode (record terbaru). Sudah ditambah Region.",
+        money_cols=("Luas (m2)", "Harga Sewa (Rp)"),
+        widths={"No. SPBU": 12, "Kode Lahan": 20, "Alamat": 45, "LandName": 24, "LandDescription": 40, "Provinsi": 20, "Kota/Kab": 20},
+        height=14,
+    )
+    _format_sheet(
+        wb,
+        "Data Mentah",
+        data_mentah,
+        "DATA MENTAH BRIGHTSPACE",
+        "Seluruh baris sumber, termasuk duplikat LandCode.",
+        money_cols=("Luas (m2)", "Harga Sewa (Rp)"),
+        widths={"No. SPBU": 12, "Kode Lahan": 20, "Alamat": 45, "Provinsi": 20, "Kota/Kab": 20},
+        height=14,
+    )
+    _format_sheet(
+        wb,
+        "Daftar SPBU",
+        spbu,
+        "DAFTAR SPBU — BASIS LAHAN",
+        "Satu baris per SPBU; dihitung dari lahan unik.",
+        pct_cols=("Occupancy Lahan (%)", "Occupancy Luas (%)"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Harga Median (Rp)"),
+        int_cols=("Jumlah Lahan", "Lahan Tersewa", "Lahan Tersedia"),
+        widths={"No. SPBU": 12, "Nama SPBU": 30, "Provinsi": 20, "Kota/Kab": 20, "Status NFR": 24},
+        height=14,
+    )
+    _format_sheet(
+        wb,
+        "Per Region",
+        region,
+        "ANALISIS LAHAN PER REGION",
+        "SPBU, lahan, luas, dan kelengkapan NFR per region.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
+        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Region": 18},
+        total_row=True,
+        height=17,
+    )
+    _format_sheet(
+        wb,
+        "Per Provinsi",
+        provinsi,
+        "ANALISIS LAHAN PER PROVINSI",
+        "SPBU, lahan, luas, dan kelengkapan NFR per provinsi.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
+        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Region": 18, "Provinsi": 24},
+        total_row=True,
+        height=16,
+    )
+    _format_sheet(
+        wb,
+        "Per Kab-Kota",
+        kota,
+        "ANALISIS LAHAN PER KABUPATEN/KOTA",
+        "SPBU, lahan, luas, dan kelengkapan NFR per kabupaten/kota.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
+        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Region": 18, "Provinsi": 24, "Kota/Kab": 26},
+        total_row=True,
+        height=15,
+    )
+    _format_sheet(
+        wb,
+        "Per Status Level",
+        level,
+        "ANALISIS LAHAN PER STATUS LEVEL",
+        "Sebaran lahan dan SPBU menurut Status Level.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
+        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Status Level": 20},
+        total_row=True,
+        height=17,
+    )
+    _format_sheet(
+        wb,
+        "Per Posisi Lahan",
+        posisi,
+        "ANALISIS LAHAN PER POSISI",
+        "IN = di dalam SPBU; OU = di luar SPBU. Satu SPBU bisa muncul di kedua posisi.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
+        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Posisi Lahan": 24},
+        total_row=True,
+        height=18,
+    )
+    _format_sheet(
+        wb,
+        "Per Periode Sewa",
+        periode,
+        "ANALISIS LAHAN PER PERIODE SEWA",
+        "Tahun = per tahun; Bulan = per bulan. Satu SPBU bisa punya keduanya.",
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
+        int_cols=("SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR"),
+        widths={"Periode Sewa": 20},
+        total_row=True,
+        height=18,
+    )
+    _format_sheet(
+        wb,
+        "Harga per Region",
+        harga_region,
+        "ANALISIS HARGA SEWA PER REGION",
+        "Berdasarkan `RentalPrice` pada lahan unik.",
+        money_cols=("Harga Terendah", "Median Harga", "Rata-rata Harga", "Harga Tertinggi"),
+        int_cols=("Jumlah Lahan",),
+        widths={"Region": 18},
+        total_row=True,
+        height=17,
+    )
+    _format_sheet(
+        wb,
+        "Harga per Status",
+        harga_status,
+        "ANALISIS HARGA SEWA PER STATUS",
+        "Berdasarkan `RentalPrice` pada lahan unik.",
+        money_cols=("Harga Terendah", "Median Harga", "Rata-rata Harga", "Harga Tertinggi"),
+        int_cols=("Jumlah Lahan",),
+        widths={"Status NFR": 24},
+        total_row=True,
+        height=18,
+    )
+    _format_sheet(
+        wb,
+        "Top 50 Lahan Terluas",
+        top_luas,
+        "TOP 50 LAHAN TERLUAS",
+        "Perlu dicek karena sebagian nilai luas sangat besar.",
+        money_cols=("Luas (m2)", "Harga Sewa (Rp)"),
+        widths={"No. SPBU": 12, "Kode Lahan": 20, "Provinsi": 20, "Kota/Kab": 20},
+        height=15,
+    )
+    _format_sheet(
+        wb,
+        "Metodologi",
+        metodologi,
+        "METODOLOGI & DEFINISI",
+        "Cara membaca dan menghitung angka pada workbook ini.",
+        widths={"Topik": 32, "Penjelasan": 115},
+        height=44,
+    )
+    wb.close()
+
+    print(f"Output: {output} ({output.stat().st_size / 1e6:.2f} MB)")
+    print(
+        f"SPBU: {total_spbu:,} | Lahan unik: {total_lahan:,} | "
+        f"Tersewa: {tersewa:,} | Tersedia: {tersedia:,}"
+    )
+    return output
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=SUMBER_LAHAN)
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    args = parser.parse_args()
+    build(sumber_lahan=args.source, output=args.output)
