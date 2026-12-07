@@ -30,12 +30,7 @@ TEMP.mkdir(parents=True, exist_ok=True)
 ITEMS: list[tuple[str, str, str, str, int, date | None, str]] = [
     ("0d7b714b-2de0-40d6-b7ec-7586e912d56e.jpeg", "Paket Perlengkapan Cadangan", "Perlengkapan", "Paket", 1, None, "Berisi kemasan, kain, dan perlengkapan cadangan."),
     ("a973fd9f-ab8f-450c-a50a-b631705e267f.jpeg", "Gerobak & Wadah Penyimpanan", "Peralatan", "Set", 1, None, "Gerobak sorong, keranjang, dan box penyimpanan."),
-    ("AMDK 1.jpeg", "AMDK 1", "Minuman", "Pack", 24, date(2027, 6, 30), "Stok minuman siap jual."),
-    ("AMDK 2.jpeg", "AMDK 2", "Minuman", "Pack", 24, date(2027, 6, 30), "Stok minuman siap jual."),
-    ("AMDK 3.jpeg", "AMDK 3", "Minuman", "Pack", 24, date(2027, 6, 30), "Stok minuman siap jual."),
-    ("AMDK 4.jpeg", "AMDK 4", "Minuman", "Pack", 24, date(2027, 6, 30), "Stok minuman siap jual."),
-    ("AMDK 5.jpeg", "AMDK 5", "Minuman", "Pack", 24, date(2027, 6, 30), "Stok minuman siap jual."),
-    ("AMDK 6.jpeg", "AMDK 6", "Minuman", "Pack", 24, date(2027, 6, 30), "Stok minuman siap jual."),
+    ("AMDK 4.jpeg", "AMDK", "Minuman", "Pack", 72, date(2027, 6, 30), "Stok minuman siap jual; 72 pack."),
     ("Bahan Adonan Bright.jpeg", "Bahan Adonan Bright", "Bahan Baku", "Kg", 10, date(2027, 3, 31), "Stok awal adonan; simpan sesuai suhu."),
     ("Botol Mika Plastik.jpeg", "Botol Mika Plastik", "Kemasan", "Pack", 20, None, "Kemasan minuman; stok operasional."),
     ("Botol Plastik Bright.jpeg", "Botol Plastik Bright", "Kemasan", "Pack", 20, None, "Kemasan minuman; stok operasional."),
