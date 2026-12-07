@@ -36,6 +36,7 @@ from src.wilayah import normalisasi_kota, normalisasi_provinsi  # noqa: E402
 SUMBER_LAHAN = Path(r"F:/stp_Bright_List_Lahan.xlsx")
 SUMBER_SPBU = Path(r"F:/stp_Bright_List_SPBU.xlsx")
 SUMBER_AGENTLAND = Path(r"F:/AgentLand.xls")
+SUMBER_SPBU_NFR = Path(r"F:/SPBU_NFR.xlsx")
 MASTER = ROOT / "Data" / "spbu_master.csv"
 OUTPUT = Path(r"F:/Analisis_Brightspace_List_Lahan_07-December-2026.xlsx")
 
@@ -257,6 +258,44 @@ def _total_harga(tabel: pd.DataFrame, df: pd.DataFrame, label_col: str) -> pd.Da
     return pd.concat([tabel, pd.DataFrame([total])], ignore_index=True)
 
 
+def _ringkas_latlot(df: pd.DataFrame, dims: list[str]) -> pd.DataFrame:
+    g = (
+        df.groupby(dims, dropna=False)
+        .agg(
+            **{
+                "Total SPBU NFR": ("AgentNo", "size"),
+                "Lat/Lot Valid": ("Valid Lat/Lot", "sum"),
+                "Sudah di Brightspace": ("Di Brightspace", "sum"),
+            }
+        )
+        .reset_index()
+    )
+    g["Tanpa Lat/Lot"] = g["Total SPBU NFR"] - g["Lat/Lot Valid"]
+    g["Belum di Brightspace"] = g["Total SPBU NFR"] - g["Sudah di Brightspace"]
+    g["% Tanpa Lat/Lot"] = g["Tanpa Lat/Lot"] / g["Total SPBU NFR"].replace(0, np.nan)
+    g["% Belum di Brightspace"] = (
+        g["Belum di Brightspace"] / g["Total SPBU NFR"].replace(0, np.nan)
+    )
+    return g
+
+
+def _total_latlot(tabel: pd.DataFrame, df: pd.DataFrame, label_col: str) -> pd.DataFrame:
+    total = {col: np.nan for col in tabel.columns}
+    total[label_col] = "Grand Total"
+    total["Total SPBU NFR"] = int(len(df))
+    total["Lat/Lot Valid"] = int(df["Valid Lat/Lot"].sum())
+    total["Sudah di Brightspace"] = int(df["Di Brightspace"].sum())
+    total["Tanpa Lat/Lot"] = total["Total SPBU NFR"] - total["Lat/Lot Valid"]
+    total["Belum di Brightspace"] = (
+        total["Total SPBU NFR"] - total["Sudah di Brightspace"]
+    )
+    total["% Tanpa Lat/Lot"] = total["Tanpa Lat/Lot"] / total["Total SPBU NFR"]
+    total["% Belum di Brightspace"] = (
+        total["Belum di Brightspace"] / total["Total SPBU NFR"]
+    )
+    return pd.concat([tabel, pd.DataFrame([total])], ignore_index=True)
+
+
 def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     mentah, df, _ = _muat_data()
 
@@ -343,6 +382,33 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         )
         agent_aktif_rows = int((agent_approval == 2).sum())
         agent_aktif_unik_count = int((agent_approval_u == 2).sum())
+
+    # Data SPBU NFR + lat/lot (poin analisis 4).
+    df_spbu_nfr = pd.read_excel(SUMBER_SPBU_NFR, dtype={"AgentNo": str})
+    df_spbu_nfr["AgentNo"] = df_spbu_nfr["AgentNo"].astype(str).str.strip()
+    df_spbu_nfr["Region"] = (
+        df_spbu_nfr["RegionName"].map(REGION_LABEL).fillna(df_spbu_nfr["RegionName"])
+    )
+    df_spbu_nfr["Provinsi"] = df_spbu_nfr["ProvinceName"].map(normalisasi_provinsi)
+    df_spbu_nfr["Kota/Kab"] = df_spbu_nfr["RegencyName"].map(normalisasi_kota)
+    lat_nfr = pd.to_numeric(df_spbu_nfr["lat"], errors="coerce")
+    lng_nfr = pd.to_numeric(df_spbu_nfr["lng"], errors="coerce")
+    df_spbu_nfr["Valid Lat/Lot"] = ~(
+        lat_nfr.isna()
+        | lng_nfr.isna()
+        | lat_nfr.eq(0)
+        | lng_nfr.eq(0)
+        | lat_nfr.lt(-12)
+        | lat_nfr.gt(7)
+        | lng_nfr.lt(94)
+        | lng_nfr.gt(142)
+    )
+    df_spbu_nfr["Di Brightspace"] = df_spbu_nfr["AgentNo"].isin(land_ids)
+    total_spbu_nfr = int(len(df_spbu_nfr))
+    valid_latlot = int(df_spbu_nfr["Valid Lat/Lot"].sum())
+    tanpa_latlot = total_spbu_nfr - valid_latlot
+    nfr_di_bright = int(df_spbu_nfr["Di Brightspace"].sum())
+    nfr_belum_bright = total_spbu_nfr - nfr_di_bright
 
     region = _ringkas_dimensi(df_region, ["Region"])
     universe_region = (
@@ -432,6 +498,33 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     kota["_u"] = kota["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
     kota = kota.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
     kota = _total_dimensi(kota, df, "Region")
+
+    latlot_region = _ringkas_latlot(df_spbu_nfr, ["Region"])
+    latlot_region["_u"] = latlot_region["Region"].map(
+        {r: i for i, r in enumerate(REGION_ORDER)}
+    )
+    latlot_region = latlot_region.sort_values(
+        ["_u", "Total SPBU NFR"], ascending=[True, False]
+    ).drop(columns="_u")
+    latlot_region = _total_latlot(latlot_region, df_spbu_nfr, "Region")
+
+    latlot_prov = _ringkas_latlot(df_spbu_nfr, ["Region", "Provinsi"])
+    latlot_prov["_u"] = latlot_prov["Region"].map(
+        {r: i for i, r in enumerate(REGION_ORDER)}
+    )
+    latlot_prov = latlot_prov.sort_values(
+        ["_u", "Total SPBU NFR"], ascending=[True, False]
+    ).drop(columns="_u")
+    latlot_prov = _total_latlot(latlot_prov, df_spbu_nfr, "Region")
+
+    latlot_kab = _ringkas_latlot(df_spbu_nfr, ["Region", "Provinsi", "Kota/Kab"])
+    latlot_kab["_u"] = latlot_kab["Region"].map(
+        {r: i for i, r in enumerate(REGION_ORDER)}
+    )
+    latlot_kab = latlot_kab.sort_values(
+        ["_u", "Total SPBU NFR"], ascending=[True, False]
+    ).drop(columns="_u")
+    latlot_kab = _total_latlot(latlot_kab, df_spbu_nfr, "Region")
 
     level = _ringkas_dimensi(df, ["Status Level"])
     level = level.sort_values("Lahan", ascending=False)
@@ -612,48 +705,18 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
 
     cek_data = pd.DataFrame(
         [
-            (
-                "1a",
-                "Kode lahan kosong",
-                "stp_Bright_List_Lahan.xlsx",
-                stp_landcode_kosong,
-                0,
-                "Semua baris punya LandCode.",
-            ),
-            (
-                "1b",
-                "Kode lahan kosong",
-                "AgentLand.xls",
-                agent_landcode_kosong,
-                0,
-                "Baris dengan LandCode null; tidak ada kode lahan.",
-            ),
-            (
-                "2a",
-                "Harga sewa > 0 dan < Rp1.000",
-                "stp_Bright_List_Lahan.xlsx (RentalPrice)",
-                stp_harga_rows,
-                stp_harga_unik_count,
-                "Harga 0 dikecualikan karena tidak tampil di Brightspace.",
-            ),
-            (
-                "2b",
-                "Harga sewa > 0 dan < Rp1.000",
-                "AgentLand.xls (Harga)",
-                agent_harga_rows,
-                agent_harga_unik_count,
-                "Harga 0 dikecualikan.",
-            ),
-            (
-                "3",
-                "Lahan aktif (StatusApprovalId = 2)",
-                "AgentLand.xls",
-                agent_aktif_rows,
-                agent_aktif_unik_count,
-                "StatusApprovalId 2 = Disetujui/aktif.",
-            ),
+            ("1a", "Kode lahan kosong", "stp_Bright_List_Lahan.xlsx", stp_landcode_kosong, 0, None, "Semua baris punya LandCode."),
+            ("1b", "Kode lahan kosong", "AgentLand.xls", agent_landcode_kosong, 0, None, "Baris dengan LandCode null; tidak ada kode lahan."),
+            ("2a", "Harga sewa > 0 dan < Rp1.000", "stp_Bright_List_Lahan.xlsx (RentalPrice)", stp_harga_rows, stp_harga_unik_count, None, "Harga 0 dikecualikan karena tidak tampil di Brightspace."),
+            ("2b", "Harga sewa > 0 dan < Rp1.000", "AgentLand.xls (Harga)", agent_harga_rows, agent_harga_unik_count, None, "Harga 0 dikecualikan."),
+            ("3", "Lahan aktif (StatusApprovalId = 2)", "AgentLand.xls", agent_aktif_rows, agent_aktif_unik_count, None, "StatusApprovalId 2 = Disetujui/aktif."),
+            ("4", "Total SPBU di SPBU_NFR.xlsx", "SPBU_NFR.xlsx", None, None, total_spbu_nfr, "Total mengikuti file SPBU_NFR."),
+            ("4a", "SPBU punya lat/lot valid", "SPBU_NFR.xlsx", None, None, valid_latlot, "Latitude/longitude dalam rentang Indonesia dan bukan 0."),
+            ("4b", "SPBU tanpa lat/lot valid", "SPBU_NFR.xlsx", None, None, tanpa_latlot, "Lat/lot kosong, 0, atau di luar rentang."),
+            ("4c", "SPBU sudah ada di Brightspace", "SPBU_NFR.xlsx vs stp_Bright_List_Lahan", None, None, nfr_di_bright, "AgentNo ada di data lahan Brightspace."),
+            ("4d", "SPBU belum ada di Brightspace", "SPBU_NFR.xlsx vs stp_Bright_List_Lahan", None, None, nfr_belum_bright, "AgentNo tidak ada di data lahan Brightspace."),
         ],
-        columns=["No", "Pemeriksaan", "Basis Data", "Jumlah Baris", "Lahan Unik", "Catatan"],
+        columns=["No", "Pemeriksaan", "Basis Data", "Jumlah Baris", "Lahan Unik", "Jumlah SPBU", "Catatan"],
     )
 
     data_lahan = df[
@@ -735,6 +798,54 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         kind="stable",
     ).reset_index(drop=True)
 
+    data_spbu_nfr = df_spbu_nfr[
+        [
+            "AgentNo",
+            "AgentName",
+            "TypeAgentName",
+            "TypeOwnershipName",
+            "Region",
+            "Provinsi",
+            "Kota/Kab",
+            "DistrinctName",
+            "VillageName",
+            "lat",
+            "lng",
+            "SoldTo",
+            "Valid Lat/Lot",
+            "Di Brightspace",
+        ]
+    ].rename(
+        columns={
+            "AgentNo": "No SPBU",
+            "AgentName": "Nama SPBU",
+            "TypeAgentName": "Tipe Agent",
+            "TypeOwnershipName": "Tipe Ownership",
+            "DistrinctName": "Kecamatan",
+            "VillageName": "Desa/Kelurahan",
+            "lat": "Latitude",
+            "lng": "Longitude",
+            "Valid Lat/Lot": "Lat/Lot Valid",
+            "Di Brightspace": "Di Brightspace",
+        }
+    )
+    data_spbu_nfr["Lat/Lot Valid"] = (
+        data_spbu_nfr["Lat/Lot Valid"].map({True: "Ya", False: "Tidak"})
+    )
+    data_spbu_nfr["Di Brightspace"] = (
+        data_spbu_nfr["Di Brightspace"].map({True: "Ya", False: "Tidak"})
+    )
+    data_spbu_nfr = data_spbu_nfr.sort_values(
+        ["Region", "Provinsi", "Kota/Kab", "No SPBU"], kind="stable"
+    ).reset_index(drop=True)
+
+    tanpa_latlot_df = data_spbu_nfr.loc[
+        data_spbu_nfr["Lat/Lot Valid"].eq("Tidak")
+    ].copy()
+    belum_bright_df = data_spbu_nfr.loc[
+        data_spbu_nfr["Di Brightspace"].eq("Tidak")
+    ].copy()
+
     top_luas = df.nlargest(50, "Luas (m2)")[
         [
             "No. SPBU",
@@ -803,8 +914,8 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         cek_data,
         "CEK DATA KHUSUS",
         "Perbandingan file analisis Brightspace vs AgentLand backend.",
-        int_cols=("Jumlah Baris", "Lahan Unik"),
-        widths={"No": 8, "Pemeriksaan": 36, "Basis Data": 36, "Jumlah Baris": 14, "Lahan Unik": 14, "Catatan": 55},
+        int_cols=("Jumlah Baris", "Lahan Unik", "Jumlah SPBU"),
+        widths={"No": 8, "Pemeriksaan": 42, "Basis Data": 40, "Jumlah Baris": 14, "Lahan Unik": 14, "Jumlah SPBU": 14, "Catatan": 60},
         height=18,
     )
     _format_sheet(
@@ -873,6 +984,69 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         widths={"Region": 18, "SPBU Belum Memiliki NFR": 22},
         total_row=True,
         height=17,
+    )
+    _format_sheet(
+        wb,
+        "Data SPBU NFR",
+        data_spbu_nfr,
+        "DATA SPBU NFR — LAT/LOT",
+        f"{total_spbu_nfr:,} SPBU; {valid_latlot:,} lat/lot valid; {nfr_belum_bright:,} belum ada di Brightspace.".replace(",", "."),
+        widths={"No SPBU": 12, "Nama SPBU": 32, "Provinsi": 20, "Kota/Kab": 20, "Kecamatan": 20, "Desa/Kelurahan": 20},
+        height=14,
+    )
+    _format_sheet(
+        wb,
+        "LatLot per Region",
+        latlot_region,
+        "SPBU NFR — LAT/LOT PER REGION",
+        "Total mengikuti SPBU_NFR.xlsx; dipecah per region.",
+        pct_cols=("% Tanpa Lat/Lot", "% Belum di Brightspace"),
+        int_cols=("Total SPBU NFR", "Lat/Lot Valid", "Tanpa Lat/Lot", "Sudah di Brightspace", "Belum di Brightspace"),
+        widths={"Region": 18},
+        total_row=True,
+        height=17,
+    )
+    _format_sheet(
+        wb,
+        "LatLot per Provinsi",
+        latlot_prov,
+        "SPBU NFR — LAT/LOT PER PROVINSI",
+        "Total mengikuti SPBU_NFR.xlsx; dipecah per provinsi.",
+        pct_cols=("% Tanpa Lat/Lot", "% Belum di Brightspace"),
+        int_cols=("Total SPBU NFR", "Lat/Lot Valid", "Tanpa Lat/Lot", "Sudah di Brightspace", "Belum di Brightspace"),
+        widths={"Region": 18, "Provinsi": 24},
+        total_row=True,
+        height=16,
+    )
+    _format_sheet(
+        wb,
+        "LatLot per Kab-Kota",
+        latlot_kab,
+        "SPBU NFR — LAT/LOT PER KABUPATEN/KOTA",
+        "Total mengikuti SPBU_NFR.xlsx; dipecah per kabupaten/kota.",
+        pct_cols=("% Tanpa Lat/Lot", "% Belum di Brightspace"),
+        int_cols=("Total SPBU NFR", "Lat/Lot Valid", "Tanpa Lat/Lot", "Sudah di Brightspace", "Belum di Brightspace"),
+        widths={"Region": 18, "Provinsi": 24, "Kota/Kab": 26},
+        total_row=True,
+        height=15,
+    )
+    _format_sheet(
+        wb,
+        "SPBU Tanpa LatLot",
+        tanpa_latlot_df,
+        "SPBU TANPA LAT/LOT VALID",
+        f"{tanpa_latlot:,} SPBU dari SPBU_NFR.xlsx.".replace(",", "."),
+        widths={"No SPBU": 12, "Nama SPBU": 32, "Provinsi": 20, "Kota/Kab": 20},
+        height=15,
+    )
+    _format_sheet(
+        wb,
+        "SPBU NFR Belum Brightspace",
+        belum_bright_df,
+        "SPBU NFR BELUM ADA DI BRIGHTSPACE",
+        f"{nfr_belum_bright:,} SPBU dari SPBU_NFR.xlsx tidak ditemukan di data lahan Brightspace.".replace(",", "."),
+        widths={"No SPBU": 12, "Nama SPBU": 32, "Provinsi": 20, "Kota/Kab": 20},
+        height=15,
     )
     _format_sheet(
         wb,
