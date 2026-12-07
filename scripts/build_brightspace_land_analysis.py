@@ -35,6 +35,7 @@ from src.wilayah import normalisasi_kota, normalisasi_provinsi  # noqa: E402
 
 SUMBER_LAHAN = Path(r"F:/stp_Bright_List_Lahan.xlsx")
 SUMBER_SPBU = Path(r"F:/stp_Bright_List_SPBU.xlsx")
+SUMBER_AGENTLAND = Path(r"F:/AgentLand.xls")
 MASTER = ROOT / "Data" / "spbu_master.csv"
 OUTPUT = Path(r"F:/Analisis_Brightspace_List_Lahan_07-December-2026.xlsx")
 
@@ -302,6 +303,47 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     belum_lahan = total_universe - punya_lahan
     reguler_belum_lahan = int(tanpa_lahan["Reguler"].astype(bool).sum())
 
+    # Cek khusus untuk laporan: bandingkan file analisis vs AgentLand.
+    stp_harga = pd.to_numeric(mentah["Harga Sewa (Rp)"], errors="coerce")
+    stp_harga_unik = pd.to_numeric(df["Harga Sewa (Rp)"], errors="coerce")
+    stp_landcode_kosong = int(mentah["LandCode"].isna().sum())
+    stp_harga_rows = int(((stp_harga > 0) & (stp_harga < 1000)).sum())
+    stp_harga_unik_count = int(
+        ((stp_harga_unik > 0) & (stp_harga_unik < 1000)).sum()
+    )
+
+    agent_landcode_kosong = 0
+    agent_harga_rows = 0
+    agent_harga_unik_count = 0
+    agent_aktif_rows = 0
+    agent_aktif_unik_count = 0
+    if SUMBER_AGENTLAND.exists():
+        agent = pd.read_excel(SUMBER_AGENTLAND, engine="xlrd")
+        agent["IdAgentLand_PK"] = pd.to_numeric(
+            agent["IdAgentLand_PK"], errors="coerce"
+        )
+        agent["LandCodeStr"] = agent["LandCode"].astype("string").str.strip()
+        agent_unik = (
+            agent.loc[agent["LandCode"].notna()]
+            .sort_values("IdAgentLand_PK", kind="stable")
+            .drop_duplicates("LandCode", keep="last")
+        )
+        agent_harga = pd.to_numeric(agent["Harga"], errors="coerce")
+        agent_harga_u = pd.to_numeric(agent_unik["Harga"], errors="coerce")
+        agent_approval = pd.to_numeric(agent["StatusApprovalId"], errors="coerce")
+        agent_approval_u = pd.to_numeric(
+            agent_unik["StatusApprovalId"], errors="coerce"
+        )
+        agent_landcode_kosong = int(agent["LandCode"].isna().sum())
+        agent_harga_rows = int(
+            ((agent_harga > 0) & (agent_harga < 1000)).sum()
+        )
+        agent_harga_unik_count = int(
+            ((agent_harga_u > 0) & (agent_harga_u < 1000)).sum()
+        )
+        agent_aktif_rows = int((agent_approval == 2).sum())
+        agent_aktif_unik_count = int((agent_approval_u == 2).sum())
+
     region = _ringkas_dimensi(df_region, ["Region"])
     universe_region = (
         universe.groupby("Region", dropna=False)["No. SPBU"]
@@ -341,28 +383,45 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     region = region[
         [
             "Region",
+            "SPBU Memiliki NFR",
+            "SPBU Belum Memiliki NFR",
             "SPBU",
             "SPBU Tanpa Data Lahan",
             "Total SPBU",
             "% SPBU Punya Data Lahan",
-            "Lahan",
+            "% SPBU Memiliki NFR",
             "Lahan Tersewa",
             "Lahan Tersedia",
+            "Lahan",
+            "% Lahan Tersewa",
+            "SPBU Belum NFR (Punya Lahan)",
             "Luas Total (m2)",
             "Luas Tersewa (m2)",
             "Luas Tersedia (m2)",
             "Median Luas (m2)",
-            "SPBU Memiliki NFR",
-            "SPBU Belum Memiliki NFR",
-            "SPBU Belum NFR (Punya Lahan)",
-            "% Lahan Tersewa",
             "% Luas Tersewa",
-            "% SPBU Memiliki NFR",
         ]
     ]
     region["_u"] = region["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
     region = region.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
     region = _total_dimensi(region, df_region, "Region", total_universe=total_universe)
+
+    sheet1 = region[
+        [
+            "Region",
+            "SPBU Memiliki NFR",
+            "SPBU Belum Memiliki NFR",
+            "SPBU",
+            "SPBU Tanpa Data Lahan",
+            "Total SPBU",
+            "% SPBU Punya Data Lahan",
+            "% SPBU Memiliki NFR",
+            "Lahan Tersewa",
+            "Lahan Tersedia",
+            "Lahan",
+            "% Lahan Tersewa",
+        ]
+    ].copy()
 
     provinsi = _ringkas_dimensi(df, ["Region", "Provinsi"])
     provinsi["_u"] = provinsi["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
@@ -551,10 +610,55 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         columns=["Metrik", "Nilai", "Keterangan"],
     )
 
+    cek_data = pd.DataFrame(
+        [
+            (
+                "1a",
+                "Kode lahan kosong",
+                "stp_Bright_List_Lahan.xlsx",
+                stp_landcode_kosong,
+                0,
+                "Semua baris punya LandCode.",
+            ),
+            (
+                "1b",
+                "Kode lahan kosong",
+                "AgentLand.xls",
+                agent_landcode_kosong,
+                0,
+                "Baris dengan LandCode null; tidak ada kode lahan.",
+            ),
+            (
+                "2a",
+                "Harga sewa > 0 dan < Rp1.000",
+                "stp_Bright_List_Lahan.xlsx (RentalPrice)",
+                stp_harga_rows,
+                stp_harga_unik_count,
+                "Harga 0 dikecualikan karena tidak tampil di Brightspace.",
+            ),
+            (
+                "2b",
+                "Harga sewa > 0 dan < Rp1.000",
+                "AgentLand.xls (Harga)",
+                agent_harga_rows,
+                agent_harga_unik_count,
+                "Harga 0 dikecualikan.",
+            ),
+            (
+                "3",
+                "Lahan aktif (StatusApprovalId = 2)",
+                "AgentLand.xls",
+                agent_aktif_rows,
+                agent_aktif_unik_count,
+                "StatusApprovalId 2 = Disetujui/aktif.",
+            ),
+        ],
+        columns=["No", "Pemeriksaan", "Basis Data", "Jumlah Baris", "Lahan Unik", "Catatan"],
+    )
+
     data_lahan = df[
         [
-            "No. SPBU",
-            "LandCode",
+            "No. SPBU",            "LandCode",
             "Region",
             "Provinsi",
             "Kota/Kab",
@@ -695,6 +799,16 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     )
     _format_sheet(
         wb,
+        "Cek Data",
+        cek_data,
+        "CEK DATA KHUSUS",
+        "Perbandingan file analisis Brightspace vs AgentLand backend.",
+        int_cols=("Jumlah Baris", "Lahan Unik"),
+        widths={"No": 8, "Pemeriksaan": 36, "Basis Data": 36, "Jumlah Baris": 14, "Lahan Unik": 14, "Catatan": 55},
+        height=18,
+    )
+    _format_sheet(
+        wb,
         "Data Lahan",
         data_lahan,
         "DATA LAHAN BRIGHTSPACE",
@@ -745,6 +859,18 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         money_cols=("Luas Total (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Median Luas (m2)"),
         int_cols=("SPBU", "SPBU Tanpa Data Lahan", "Total SPBU", "Lahan", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR", "SPBU Belum NFR (Punya Lahan)"),
         widths={"Region": 18, "SPBU Tanpa Data Lahan": 20, "Total SPBU": 12, "SPBU Belum Memiliki NFR": 22, "SPBU Belum NFR (Punya Lahan)": 24},
+        total_row=True,
+        height=17,
+    )
+    _format_sheet(
+        wb,
+        "Sheet1",
+        sheet1,
+        "SHEET1 — RINGKASAN REGION",
+        "Urutan kolom mengikuti Sheet1; angka dari Per Region.",
+        pct_cols=("% SPBU Punya Data Lahan", "% SPBU Memiliki NFR", "% Lahan Tersewa"),
+        int_cols=("SPBU Memiliki NFR", "SPBU Belum Memiliki NFR", "SPBU", "SPBU Tanpa Data Lahan", "Total SPBU", "Lahan Tersewa", "Lahan Tersedia", "Lahan"),
+        widths={"Region": 18, "SPBU Belum Memiliki NFR": 22},
         total_row=True,
         height=17,
     )
