@@ -29,7 +29,8 @@ import pandas as pd  # noqa: E402
 import xlsxwriter  # noqa: E402
 
 from build_brightspace_list_analysis import _format_sheet  # noqa: E402
-from src.occupancy_export import REGION_ORDER, _region_dari_provinsi  # noqa: E402
+from src.occupancy_export import REGION_LABEL, REGION_ORDER, _region_dari_provinsi  # noqa: E402
+from src.spbu_universe import load_spbu_universe  # noqa: E402
 from src.wilayah import normalisasi_kota, normalisasi_provinsi  # noqa: E402
 
 SUMBER_LAHAN = Path(r"F:/stp_Bright_List_Lahan.xlsx")
@@ -241,6 +242,17 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
     spbu_nfr = int(df.loc[df["RentStatName"].eq("Tersewa"), "No. SPBU"].nunique())
     spbu_belum = total_spbu - spbu_nfr
 
+    # Kelengkapan data lahan terhadap universe SPBU operasional.
+    universe = load_spbu_universe().copy()
+    universe["No. SPBU"] = universe["No. SPBU"].astype(str).str.strip()
+    land_ids = set(df["No. SPBU"].dropna().astype(str))
+    universe["Punya Data Lahan"] = universe["No. SPBU"].isin(land_ids)
+    tanpa_lahan = universe.loc[~universe["Punya Data Lahan"]].copy()
+    total_universe = int(universe["No. SPBU"].nunique())
+    punya_lahan = int(universe["Punya Data Lahan"].sum())
+    belum_lahan = total_universe - punya_lahan
+    reguler_belum_lahan = int(tanpa_lahan["Reguler"].astype(bool).sum())
+
     region = _ringkas_dimensi(df, ["Region"])
     region["_u"] = region["Region"].map({r: i for i, r in enumerate(REGION_ORDER)})
     region = region.sort_values(["_u", "SPBU"], ascending=[True, False]).drop(columns="_u")
@@ -346,6 +358,36 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         ["Region", "Provinsi", "Kota/Kab", "No. SPBU"], kind="stable"
     )
 
+    tanpa_lahan_out = tanpa_lahan[
+        [
+            "No. SPBU",
+            "Nama SPBU",
+            "Region",
+            "Provinsi",
+            "Kota/Kabupaten",
+            "Status Level",
+            "Tipe SPBU",
+            "Reguler",
+            "Sumber",
+        ]
+    ].copy()
+    tanpa_lahan_out["Region"] = (
+        tanpa_lahan_out["Region"].map(REGION_LABEL).fillna(tanpa_lahan_out["Region"])
+    )
+    tanpa_lahan_out["Reguler"] = (
+        tanpa_lahan_out["Reguler"].fillna(False).map({True: "Ya", False: "Tidak"})
+    )
+    tanpa_lahan_out = tanpa_lahan_out.rename(
+        columns={
+            "No. SPBU": "No SPBU",
+            "Kota/Kabupaten": "Kota/Kab",
+            "Tipe SPBU": "Tipe SPBU",
+        }
+    )
+    tanpa_lahan_out = tanpa_lahan_out.sort_values(
+        ["Region", "Provinsi", "Kota/Kab", "No SPBU"], kind="stable"
+    )
+
     top_region = region[region["Region"].ne("Grand Total")].sort_values(
         "Lahan", ascending=False
     ).iloc[0]
@@ -377,8 +419,13 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
             ("Luas Tersedia (m2)", luas_tersedia, ""),
             ("% Luas Tersewa", luas_tersewa / luas_total if luas_total else 0, "Basis luas; hati-hati outlier"),
             ("SPBU Memiliki NFR", spbu_nfr, "Punya minimal 1 lahan Tersewa"),
-            ("SPBU Belum Memiliki NFR", spbu_belum, "Tidak punya lahan Tersewa"),
-            ("% SPBU Memiliki NFR", spbu_nfr / total_spbu if total_spbu else 0, "SPBU memiliki NFR ÷ total SPBU"),
+            ("SPBU Belum Memiliki NFR", spbu_belum, "Punya data lahan, tapi tidak ada yang Tersewa"),
+            ("% SPBU Memiliki NFR", spbu_nfr / total_spbu if total_spbu else 0, "SPBU memiliki NFR ÷ SPBU yang punya data lahan"),
+            ("SPBU di universe", total_universe, "Reguler + existing operasional"),
+            ("SPBU punya data lahan", punya_lahan, "Muncul di file lahan Brightspace"),
+            ("SPBU belum isi data lahan", belum_lahan, "Tidak muncul di file lahan"),
+            ("% SPBU sudah isi data lahan", punya_lahan / total_universe if total_universe else 0, "Punya data lahan ÷ universe"),
+            ("SPBU Reguler belum isi data lahan", reguler_belum_lahan, "Dari total SPBU Reguler di universe"),
             ("Jumlah Region", int(df.loc[df["Region"].ne("Tidak diketahui"), "Region"].nunique()), "8 region operasional + Tidak diketahui"),
             ("Jumlah Provinsi", int(df.loc[df["Provinsi"].ne("Tidak diketahui"), "Provinsi"].nunique()), ""),
             ("Jumlah Kab/Kota", int(df.loc[df["Kota/Kab"].ne("Tidak diketahui"), "Kota/Kab"].nunique()), ""),
@@ -509,7 +556,9 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
             ("Tersewa", "`RentStatName = Tersewa`; ditampilkan sebagai **Tersewa (NFR aktif)**."),
             ("Tersedia", "`RentStatName = Tersedia`; ditampilkan sebagai **Tersedia (belum NFR)**. Status administratif, bukan ukuran fisik lahan kosong."),
             ("SPBU Memiliki NFR", "SPBU dengan minimal satu lahan `Tersewa`."),
-            ("SPBU Belum Memiliki NFR", "SPBU yang tidak punya lahan `Tersewa`."),
+            ("SPBU Belum Memiliki NFR", "SPBU yang punya data lahan, tetapi tidak punya lahan `Tersewa`."),
+            ("SPBU belum isi data lahan", "SPBU di universe operasional yang tidak muncul sama sekali di `stp_Bright_List_Lahan.xlsx`."),
+            ("Dua makna 'belum'", "`SPBU Belum Memiliki NFR` (253) = sudah punya data lahan tapi tidak ada Tersewa. `SPBU belum isi data lahan` (730) = tidak punya data lahan sama sekali. Jangan dicampur."),
             ("Luas", "`LandArea` dalam m². Ada outlier sangat besar (maks 2.223.360 m²), sehingga median lebih aman daripada rata-rata."),
             ("Harga", "`RentalPrice`/`HargaMulai` adalah harga sewa per baris; bukan harga per m² dan bukan nilai kontrak final."),
             ("Posisi Lahan", "`IN` = di dalam SPBU; `OU` = di luar SPBU."),
@@ -528,9 +577,9 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         ringkasan,
         "RINGKASAN BRIGHTSPACE — LAHAN",
         f"Sumber: {sumber_lahan.name} · {total_spbu:,} SPBU · {total_lahan:,} lahan unik".replace(",", "."),
-        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR"),
+        pct_cols=("% Lahan Tersewa", "% Luas Tersewa", "% SPBU Memiliki NFR", "% SPBU sudah isi data lahan"),
         money_cols=("Luas total (m2)", "Median luas (m2)", "Luas Tersewa (m2)", "Luas Tersedia (m2)", "Harga Terendah (Rp)", "Median Harga (Rp)", "Harga Tertinggi (Rp)"),
-        int_cols=("Jumlah SPBU unik", "Jumlah lahan unik", "Total baris mentah", "Baris duplikat LandCode", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR", "Jumlah Region", "Jumlah Provinsi", "Jumlah Kab/Kota", "Jumlah Status Level", "Lahan > 100.000 m2"),
+        int_cols=("Jumlah SPBU unik", "Jumlah lahan unik", "Total baris mentah", "Baris duplikat LandCode", "Lahan Tersewa", "Lahan Tersedia", "SPBU Memiliki NFR", "SPBU Belum Memiliki NFR", "SPBU di universe", "SPBU punya data lahan", "SPBU belum isi data lahan", "SPBU Reguler belum isi data lahan", "Jumlah Region", "Jumlah Provinsi", "Jumlah Kab/Kota", "Jumlah Status Level", "Lahan > 100.000 m2"),
         widths={"Metrik": 38, "Nilai": 22, "Keterangan": 60},
         height=17,
     )
@@ -565,6 +614,16 @@ def build(sumber_lahan: Path = SUMBER_LAHAN, output: Path = OUTPUT) -> Path:
         int_cols=("Jumlah Lahan", "Lahan Tersewa", "Lahan Tersedia"),
         widths={"No. SPBU": 12, "Nama SPBU": 30, "Provinsi": 20, "Kota/Kab": 20, "Status NFR": 24},
         height=14,
+    )
+    _format_sheet(
+        wb,
+        "SPBU Tanpa Data Lahan",
+        tanpa_lahan_out,
+        "SPBU BELUM ISI DATA LAHAN",
+        f"{belum_lahan:,} SPBU di universe tidak muncul di file lahan Brightspace.".replace(",", "."),
+        int_cols=(),
+        widths={"No SPBU": 12, "Nama SPBU": 30, "Provinsi": 20, "Kota/Kab": 20, "Status Level": 16, "Tipe SPBU": 12, "Sumber": 14},
+        height=15,
     )
     _format_sheet(
         wb,
