@@ -27,6 +27,14 @@ def load_web_kemitraan() -> pd.DataFrame:
         df[col] = df[col].fillna("Tidak diketahui").astype("string").str.strip()
         df[col] = df[col].mask(df[col].eq(""), "Tidak diketahui")
 
+    # Kolom tambahan dari enrichment Master Data (opsional agar CSV lama tetap aman).
+    if "Harga Sewa (Rp)" in df.columns:
+        df["Harga Sewa (Rp)"] = pd.to_numeric(df["Harga Sewa (Rp)"], errors="coerce").fillna(0.0)
+    for col in ("Tipe SPBU", "Kelas SPBU", "Road Type", "SES"):
+        if col in df.columns:
+            df[col] = df[col].fillna("Tidak diketahui").astype("string").str.strip()
+            df[col] = df[col].mask(df[col].eq(""), "Tidak diketahui")
+
     df["Status"] = df["Status Sewa"].map(
         {"Tersewa": STATUS_TERSEWA, "Tersedia": STATUS_VACANT}
     ).fillna(df["Status Sewa"])

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
-TOTAL_IZIN = "46.523"
+TOTAL_IZIN = "48.720"
 
 
 def test_ketersediaan_data() -> None:
@@ -57,7 +57,7 @@ def test_home() -> None:
     assert judul and "NFR Management System" in judul[0], judul
     metrics = {m.label: m.value for m in app.metric}
     assert metrics["Total Pengajuan Izin"] == f"{TOTAL_IZIN} baris", metrics
-    assert metrics["Jumlah SPBU"] == "6.594", metrics
+    assert metrics["Jumlah SPBU"] == "6.591", metrics
     assert len(app.get("plotly_chart")) >= 6
 
 
@@ -126,14 +126,14 @@ def test_ketersediaan_page() -> None:
     metrics = {m.label: m.value for m in app.metric}
     for label in ("Lahan Tersedia", "SPBU dengan Lahan Tersedia", "Total Luas", "PIC Lengkap"):
         assert label in metrics, metrics
-    assert metrics["Lahan Tersedia"] == "5.580", metrics
+    assert metrics["Lahan Tersedia"] == "5.593", metrics
     assert len(app.get("plotly_chart")) >= 5
     assert len(app.get("download_button")) == 2
 
     prov = app.multiselect(key="ket_prov")
     prov.select(prov.options[0]).run()
     assert not app.exception
-    assert int(app.metric[0].value.replace(".", "")) < 5_726
+    assert int(app.metric[0].value.replace(".", "")) < 5_593
 
 
 def test_occupancy_page() -> None:
@@ -143,14 +143,14 @@ def test_occupancy_page() -> None:
     metrics = {m.label: m.value for m in app.metric}
     for label in ("Occupancy Total", "Rata-rata per SPBU", "SPBU dengan Lahan", "Total Lahan"):
         assert label in metrics, metrics
-    assert metrics["Occupancy Total"] == "83,2%", metrics
+    assert metrics["Occupancy Total"] == "83,1%", metrics
     assert len(app.get("plotly_chart")) >= 6
     assert len(app.dataframe) >= 1
 
     region = app.multiselect(key="occ_region")
     region.select(region.options[0]).run()
     assert not app.exception
-    assert int(app.metric[2].value.replace(".", "")) < 5_929
+    assert int(app.metric[2].value.replace(".", "")) < 5_965
 
 
 def test_occupancy_formula() -> None:
@@ -164,7 +164,7 @@ def test_occupancy_formula() -> None:
     assert (occ["Tersewa"] + occ["Tersedia"] == occ["Total Lahan"]).all()
     assert occ["Occupancy (%)"].between(0, 100).all()
     weighted = occ["Tersewa"].sum() / occ["Total Lahan"].sum() * 100
-    assert abs(weighted - 83.23) < 0.1, weighted
+    assert abs(weighted - 83.06) < 0.1, weighted
 
 
 def test_occupancy_excel() -> None:
@@ -280,6 +280,53 @@ def test_lokasi_page() -> None:
     assert int(app.metric[0].value.replace(".", "")) < 6_525
 
 
+def test_benchmark_page() -> None:
+    app = _run("src/pages/benchmark_harga.py")
+    judul = [t.value for t in app.title]
+    assert judul and "Benchmark Harga Sewa Lahan" in judul[0], judul
+    assert [t.label for t in app.tabs] == [
+        "Ringkasan & Benchmark",
+        "Deteksi Anomali",
+        "Kalkulator",
+        "Detail Lahan",
+    ]
+    metrics = {m.label: m.value for m in app.metric}
+    for label in (
+        "Lahan Valid",
+        "SPBU",
+        "Median Rp/m²/bln",
+        "Rata-rata Rp/m²/bln",
+        "Tinggi (≥2×)",
+        "Rendah (<0,5×)",
+        "Harga Anda",
+        "Benchmark",
+        "Gap",
+        "Kategori",
+    ):
+        assert label in metrics, metrics
+    assert metrics["Lahan Valid"] == "17.909", metrics
+    assert metrics["Harga Anda"] == "Rp 52.083/m²/bln", metrics
+    assert metrics["Gap"] == "-62.5%", metrics
+    assert len(app.get("plotly_chart")) >= 7
+    assert len(app.dataframe) >= 4
+    assert len(app.get("download_button")) >= 4
+
+    region = app.multiselect(key="bench_region")
+    region.select("JTM BALINUS").run()
+    assert not app.exception
+    assert int(app.metric[0].value.replace(".", "")) < 17_909
+
+    app.selectbox(key="bench_calc_mode").select("Manual / benchmark eksternal").run()
+    assert not app.exception
+    manual = {m.label: m.value for m in app.metric}
+    assert manual["Benchmark"] == "Rp 20.833/m²/bln", manual
+    assert manual["Gap"] == "+150.0%", manual
+    assert manual["Kategori"] == "Tinggi (2–5×)", manual
+
+    app.text_input(key="bench_cari").set_value("5464419-IN-001").run()
+    assert not app.exception
+
+
 if __name__ == "__main__":
     for test in (
         test_home,
@@ -297,6 +344,7 @@ if __name__ == "__main__":
         test_wilayah_normalisasi,
         test_master_data,
         test_lokasi_page,
+        test_benchmark_page,
     ):
         test()
         print(f"PASS {test.__name__}")

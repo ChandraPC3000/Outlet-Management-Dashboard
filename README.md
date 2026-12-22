@@ -5,7 +5,7 @@ Pertamina: pengajuan **Izin Prinsip**, **Master Lahan**, **Sewa Lahan**,
 **occupancy rate**, **nilai sewa**, **management fee**, **lead time** perizinan,
 dan **ketersediaan lahan** untuk mitra.
 
-Snapshot data: **9 November 2026** · Ketersediaan lahan: **November 2026**.
+Snapshot data: **3 Desember 2026** · Ketersediaan lahan: **Desember 2026**.
 
 Aplikasi otomatis memakai file bertanggal terbaru di folder `Data/`, jadi update
 mingguan cukup menaruh file baru di sana tanpa mengubah kode.
@@ -23,6 +23,10 @@ mingguan cukup menaruh file baru di sana tanpa mengubah kode.
 | **💳 Management Fee** | `Nominal Fee` per wilayah, kategori, tipe brand, brand, status, top SPBU, heatmap, tren bulanan, sebaran nilai fee, dan rasio fee terhadap harga sewa |
 | **🗺️ LOKASI Intelligence** | Peta GIS SPBU + BVT Red/Blue Ocean, skor peluang, kategori pesaing/peluang, filter Reguler/Non-Reguler, tipe SPBU, wilayah, road type, SES, dan tautan Google Maps |
 | **🏞️ Lahan & Sewa** | Occupancy lahan per region, status approval, top tenant by nilai sewa, sebaran luas vs harga, kontrak sewa berjalan, jadwal berakhir 12 bulan, nilai sewa per kategori/tipe brand |
+| **🛰️ Data Brightspace** | Ringkasan lahan SPBU dari data Brightspace: 34.012 lahan, 5.924 vacant, 28.088 tersewa, sebaran posisi lahan & brand |
+| **🌐 Data Web Kemitraan** | Ringkasan sheet `Master Data` kajian NFR EBT: 26.219 baris, 5.789 SPBU, 20.417 tersewa, 5.802 vacant, plus harga sewa & atribut lokasi |
+| **🔀 Bandingkan Data Lahan** | Perbandingan Web Kemitraan vs Brightspace: KPI, kecocokan `Kode Lahan`, dan daftar status berbeda |
+| **💹 Benchmark Harga Sewa** | Benchmark Rp/m²/bulan dari kontrak `Tersewa`, median per Region × kategori luas, deteksi anomali/gap, kalkulator benchmark (termasuk benchmark manual), detail lahan, dan konsistensi harga vs Web Kemitraan |
 | **⏱️ Lead Time** | Funnel tahapan, aging pending per tahap/status, kepatuhan SLA (`Batas`), pending per region, daftar pending terlama, unduh CSV |
 
 ## Dataset
@@ -41,6 +45,8 @@ File yang dibaca aplikasi ada di folder `Data/`:
 | `Ketersediaan Lahan NFR - Desember 2026.xlsx` | 5.749 | Lahan tersedia + PIC (sanitized, tanpa kolom classified) |
 | `spbu_master.csv` | 15.103 | Master SPBU dari List Lembaga Penyalur + Status Level (Ketersediaan Lahan NFR & Progres Pertamina Way 2.0): jenis lembaga, tipe SPBU, wilayah, koordinat (tanpa PIC) |
 | `bvt_spbu.csv` | 6.787 | BVT 34 provinsi: Red/Blue Ocean, skor, kelas, road type, SES, koordinat |
+| `brightspace_lahan.csv` | 34.010 | Detail lahan Brightspace: `LandCode`, luas, posisi lahan, periode sewa, status, brand, deskripsi |
+| `web_kemitraan_lahan.csv` | 26.219 | Sheet `Master Data` Web Kemitraan + `Harga Sewa (Rp)`, `Tipe SPBU`, `Kelas SPBU`, `Road Type`, `SES` (diperkaya oleh `scripts/enrich_web_kemitraan.py`) |
 
 ### Update data mingguan
 
@@ -102,6 +108,46 @@ SPBU, heatmap kategori × tipe brand, tren bulanan, serta sebaran nilai fee.
   tetapi total fee tetap dihitung dari seluruh baris.
 - `Fee Ratio (%) = Nominal Fee ÷ Total Harga Sewa × 100`; hanya indikasi karena
   rasio bisa ekstrem saat harga sewa 0.
+
+## Benchmark harga sewa lahan
+
+Halaman **💹 Benchmark Harga Sewa** menghitung harga sewa lahan NFR per m² per
+bulan dari kontrak berstatus `Tersewa` di Master Lahan NFR (`nfr_master_lahan_gabungan.xlsx`).
+
+```
+Rp/m²/bulan = Harga Sewa (Rp) ÷ Luas (m²) ÷ Durasi kontrak (bulan)
+Durasi (bulan) = (Tanggal Berakhir Sewa − Tanggal Mulai Sewa) ÷ 30,4375 hari
+```
+
+- **Harga Sewa adalah nilai kontrak total**, bukan harga per tahun. Kontrak
+  2–3 tahun tidak boleh langsung dibagi 12; karena itu durasi kontrak dipakai.
+- **Populasi valid:** `Status Sewa = Tersewa`, `Harga Sewa > 0`, `Luas > 0`,
+  dan durasi kontrak valid. Snapshot Desember 2026: **17.909 lahan**, **4.928 SPBU**,
+  median **Rp 173.267/m²/bulan** (P25–P75: Rp 63.411–Rp 383.075), total nilai
+  sewa kontrak Rp 1,17 T.
+- **Benchmark:** median `Rp/m²/bulan` per **Region × Kategori Luas** (≤2, 2–5,
+  5–10, 10–20, 20–50, 50–100, >100 m²), minimal 20 sampel; fallback median
+  Region lalu median nasional. Median dipilih karena distribusi sangat miring.
+  Harga per m² turun tajam seiring luas (median ≤2 m² Rp 792 rb vs >100 m² Rp 12 rb).
+- **Deteksi anomali:** `Rasio = Harga per m²/bln ÷ Benchmark`; kategori
+  Rendah `<0,5×` (4.155 lahan), Wajar `0,5–2×` (10.031), Tinggi `2–5×` (2.812),
+  Ekstrem `≥5×` (911). “Selisih indikatif” = kelebihan nilai kontrak di atas
+  benchmark untuk anomali tinggi/ekstrem.
+- **Kalkulator:** input luas & harga (per tahun/bulan), benchmark otomatis
+  (median NFR Region/Nasional + kategori luas) atau **manual** (mis. Rp 20.833/m²/bln
+  dari *Rental Price of Shophouse*). Contoh: 8 m², Rp 5.000.000/tahun → Rp 52.083/m²/bln;
+  terhadap benchmark manual Rp 20.833 → **+150% (2,5×)**.
+- **Konsistensi sumber:** 12.180 dari 17.909 lahan benchmark juga ada di Web
+  Kemitraan dengan harga > 0; harga Master Lahan sama dengan Web pada 11.125
+  lahan (91,3%). Harga Web di Master Data juga nilai kontrak total, sehingga
+  perbandingan memakai harga kontrak yang sama.
+- **Belum tersedia:** data harga jual lahan; halaman ini hanya menganalisis harga sewa.
+
+Perkaya ulang `Data/web_kemitraan_lahan.csv` dari file mentah kajian NFR EBT:
+
+```powershell
+python scripts/enrich_web_kemitraan.py --source "F:\List Kebutuhan Data Kajian NFR EBT.xlsx"
+```
 
 ## LOKASI Intelligence, master & BVT
 
@@ -221,6 +267,10 @@ src/
 ├── config.py                   # path dataset, kolom wajib, palet warna
 ├── data_loader.py              # load + validasi + cache seluruh dataset
 ├── analytics.py                # lead time, lahan, sewa, ketersediaan, PIC
+├── benchmark_harga.py          # benchmark Rp/m²/bln, kategori luas, anomali
+├── brightspace.py              # data Brightspace
+├── web_kemitraan.py            # data Web Kemitraan (termasuk harga sewa)
+├── analysis_export.py          # ekspor analisis multi-sheet
 ├── master_data.py              # master SPBU, BVT, enrichment kolom kosong
 ├── wilayah.py                  # normalisasi provinsi/kota/kecamatan/desa
 ├── map_spbu.py                 # peta OSM generik untuk semua section
@@ -240,11 +290,16 @@ src/
     ├── nilai_sewa.py
     ├── management_fee.py
     ├── lokasi.py
+    ├── brightspace.py
+    ├── web_kemitraan.py
+    ├── bandingkan_lahan.py
+    ├── benchmark_harga.py
     └── lead_time.py
 scripts/
 ├── build_lead_time.py          # regenerasi file lead time Excel
 ├── build_ketersediaan.py       # sanitasi + gabung PIC ketersediaan lahan
 ├── build_lokasi.py             # master SPBU + dataset BVT
+├── enrich_web_kemitraan.py     # tambah harga sewa & atribut ke CSV Web Kemitraan
 └── update_data.py              # salin 3 file NFR terbaru + rebuild + push
 tests/smoke_test.py             # smoke test AppTest
 Data/                           # dataset yang dipakai aplikasi
@@ -267,6 +322,7 @@ python scripts/build_lead_time.py
 python scripts/build_status_level.py
 python scripts/build_master_lahan_gabungan.py
 python scripts/build_ketersediaan.py
+python scripts/enrich_web_kemitraan.py
 ```
 
 `build_master_lahan_gabungan.py` memakai **AgentLand.xls** (database lahan
@@ -293,9 +349,10 @@ Ketersediaan dan Daftar Progres Pertamina Way 2.0 (`Data/status_level.csv`).
 python tests/smoke_test.py
 ```
 
-Menjalankan 10 halaman lewat `streamlit.testing.v1.AppTest` (tanpa browser),
-termasuk uji kolom classified tidak bocor, rumus occupancy, master/BVT, dan
-struktur file Excel mitra.
+Menjalankan halaman utama dan **Benchmark Harga Sewa** lewat `streamlit.testing.v1.AppTest`
+(tanpa browser), termasuk uji kolom classified tidak bocor, rumus occupancy, master/BVT,
+struktur file Excel mitra, serta interaksi filter, kalkulator benchmark, dan pencarian
+lahan di halaman benchmark.
 
 ## Metodologi lead time
 
@@ -322,6 +379,12 @@ management fee, invoice). Karena itu:
 - 544 baris Master Lahan tidak bisa dipetakan ke region karena `No. SPBU` tidak
   ada di dataset pengajuan.
 - Ketersediaan lahan: 54 baris tanpa nomor PIC; 149 lahan berluas 0 m².
+- Benchmark harga sewa: 17.909 lahan valid; 180 lahan berharga per m² di atas P99
+  (Rp 5,00 jt/m²/bln) dan sebagian outlier berasal dari luas sangat kecil
+  (0,01–0,04 m²) atau nilai kontrak tidak wajar — perlu verifikasi.
+- Harga Sewa di Master Lahan/Web Kemitraan adalah nilai kontrak total; durasi
+  kontrak bervariasi (median 12 bulan, ada 24–60 bulan).
+- Belum ada data harga jual lahan di dataset.
 - Dataset berisi data operasional; pertimbangkan ulang sebelum repo dijadikan
   publik.
 

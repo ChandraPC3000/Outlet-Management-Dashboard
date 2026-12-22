@@ -26,6 +26,7 @@ importlib.reload(_wilayah)
 
 from src import analytics as _analytics  # noqa: E402
 from src import analysis_export as _analysis_export  # noqa: E402
+from src import benchmark_harga as _benchmark_harga  # noqa: E402
 from src import brightspace as _brightspace  # noqa: E402
 from src import charts as _charts  # noqa: E402
 from src import data_loader as _data_loader  # noqa: E402
@@ -47,6 +48,7 @@ importlib.reload(_filters)
 importlib.reload(_analytics)
 importlib.reload(_brightspace)
 importlib.reload(_web_kemitraan)
+importlib.reload(_benchmark_harga)
 importlib.reload(_excel_export)
 importlib.reload(_analysis_export)
 importlib.reload(_charts)
@@ -119,6 +121,7 @@ navigation = st.navigation(
             st.Page("src/pages/brightspace.py", title="Data Brightspace", icon=":material/dataset:"),
             st.Page("src/pages/web_kemitraan.py", title="Data Web Kemitraan", icon=":material/public:"),
             st.Page("src/pages/bandingkan_lahan.py", title="Bandingkan Data Lahan", icon=":material/compare_arrows:"),
+            st.Page("src/pages/benchmark_harga.py", title="Benchmark Harga Sewa", icon=":material/price_check:"),
         ],
         "Komersial": [
             st.Page("src/pages/nilai_sewa.py", title="Nilai Sewa", icon=":material/payments:"),
