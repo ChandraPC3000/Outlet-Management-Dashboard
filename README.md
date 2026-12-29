@@ -388,6 +388,19 @@ management fee, invoice). Karena itu:
 - Dataset berisi data operasional; pertimbangkan ulang sebelum repo dijadikan
   publik.
 
+## Dashboard cleansing publik (GitHub Pages)
+
+Dua dashboard statis interaktif (Plotly.js) untuk audit kualitas data pengajuan NFR,
+disajikan dari folder `docs/cleansing/` melalui GitHub Pages:
+
+- **Cleansing Pelumas:** <https://chandrapc3000.github.io/Outlet-Management-Dashboard/cleansing/pelumas.html>
+- **Duplicate Brand (Lokal, UMKM, Pameran):** <https://chandrapc3000.github.io/Outlet-Management-Dashboard/cleansing/duplicate-brand.html>
+- **Landing:** <https://chandrapc3000.github.io/Outlet-Management-Dashboard/cleansing/>
+
+Dashboard hanya memuat data agregat dan kunci SPBU/tenant yang di-hash (tanpa nama
+tenant dan nomor SPBU). Sumber: Spreadsheet Data Cleansing NFR — sheet `Pelumas`
+dan `Duplicate Brand`.
+
 ## Deployment
 
 Cocok untuk Streamlit Community Cloud / Codespaces (devcontainer Python 3.11,
