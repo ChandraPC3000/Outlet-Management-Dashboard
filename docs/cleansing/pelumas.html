@@ -211,7 +211,7 @@ function render(){
     ['Baris Non-Standar',fmt(nonStd),`${pct(nonStd,n)} dari baris terfilter`,'amber'],
     ['Potensi Reduksi',fmt(reduksi),`${pct(reduksi,n)} jika 1 SPBU = 1 brand`,'red'],
   ].map(k=>`<div class="card kpi ${k[3]}"><div class="lbl">${k[0]}</div><div class="val">${k[1]}</div><div class="sub">${k[2]}</div></div>`).join('');
-  document.getElementById('alertBox').innerHTML=`<div style="font-size:20px">🎯</div><div><b>Target cleansing:</b> semua varian dipetakan ke <b>Outlet Pelumas</b> (100% Nama Brand_Saran). Saat ini <b>${fmt(nonStd)} baris (${pct(nonStd,n)})</b> masih memakai nama selain “Outlet Pelumas”, tersebar di <b>${fmt(varian-(rows.some(r=>r.b==='Outlet Pelumas')?1:0))}</b> varian lain. Baris actionable (Beroperasi/Pending): <b>${fmt(act)} (${pct(act,n)})</b>.</div>`;
+  document.getElementById('alertBox').innerHTML=`<div style="font-size:20px">🎯</div><div><b>Target cleansing:</b> semua varian dipetakan ke <b>Outlet Pelumas</b> (100% Nama Brand_Saran). Saat ini <b>${fmt(nonStd)} baris (${pct(nonStd,n)})</b> masih memakai varian nama selain “Outlet Pelumas” (persis), tersebar di <b>${fmt(varian-(rows.some(r=>r.b==='Outlet Pelumas')?1:0))}</b> varian lain. Baris actionable (Beroperasi/Pending): <b>${fmt(act)} (${pct(act,n)})</b>.</div>`;
 
   // 1. Top brand
   const bc=countBy(rows,r=>r.b); const bArr=[...bc.entries()].sort((a,b)=>b[1]-a[1]);
