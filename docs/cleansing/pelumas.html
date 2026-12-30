@@ -78,6 +78,15 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
 .lcard .tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--blue);background:#e0f2fe;border-radius:999px;padding:4px 10px;margin-bottom:10px}
 .lcard h2{margin:0 0 8px;font-size:20px;color:var(--navy)}.lcard p{margin:0 0 12px;color:#475569;font-size:13px}
 .lcard .go{font-weight:800;color:var(--blue);font-size:13px}
+.badge.live{background:rgba(16,185,129,.20);border-color:rgba(110,231,183,.55)}
+.badge.live.offline{background:rgba(245,158,11,.24);border-color:rgba(252,211,77,.6)}
+.badge.live.loading .dot-live{background:#e2e8f0;animation:pulse 1s infinite}
+.badge .dot-live{width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block;box-shadow:0 0 0 3px rgba(52,211,153,.22)}
+.badge.offline .dot-live{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.2)}
+a.badge{text-decoration:none}a.badge:hover{background:rgba(255,255,255,.24);text-decoration:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.auto{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;font-weight:600;cursor:pointer;white-space:nowrap;padding:0 4px}
+.auto input{width:14px;height:14px;accent-color:var(--blue)}
 @media(max-width:1180px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-2,.grid-3,.insights,.cards{grid-template-columns:1fr}.span-2{grid-column:auto}.hero{flex-direction:column;align-items:flex-start}.hero .badges{justify-content:flex-start}.plot{height:300px}}
 </style>
@@ -95,13 +104,14 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
 
 <section class="hero">
   <div>
-    <h1>Cleansing Pelumas: 53 Varian → 1 Brand “Outlet Pelumas”</h1>
-    <p>Analisis kualitas data pengajuan NFR untuk brand pelumas. Semua baris memakai brand yang merujuk produk pelumas, tetapi tersebar di 53 penamaan berbeda dengan tipe brand Lokal/UMKM. Target cleansing: satukan menjadi <b>Outlet Pelumas</b> dan pindahkan tenant ke list Brand Pelumas Pertamina.</p>
+    <h1>Cleansing Pelumas: <span id="heroVarian">53</span> Varian → 1 Brand “Outlet Pelumas”</h1>
+    <p>Analisis kualitas data pengajuan NFR untuk brand pelumas. Semua baris memakai brand yang merujuk produk pelumas, tetapi tersebar di <b><span id="heroVarian2">53</span> penamaan</b> berbeda dengan tipe brand Lokal/UMKM. Target cleansing: satukan menjadi <b>Outlet Pelumas</b> dan pindahkan tenant ke list Brand Pelumas Pertamina.</p>
   </div>
   <div class="badges">
+    <span class="badge live loading" id="liveBadge"><span class="dot-live"></span><span id="liveText">Memuat data live…</span></span>
     <span class="badge">Sheet: Pelumas</span>
-    <span class="badge">2.390 baris · 1.303 SPBU</span>
-    <span class="badge">Snapshot data 2026</span>
+    <span class="badge" id="badgePop">2.390 baris · 1.303 SPBU</span>
+    <a class="badge" href="https://docs.google.com/spreadsheets/d/1JvOIPw7ddejRukUMdCbpMaKWslq_lXmjK37raRTXDg8/edit?gid=1647165111#gid=1647165111" target="_blank" rel="noopener">Buka Spreadsheet ↗</a>
   </div>
 </section>
 
@@ -114,6 +124,8 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
   <div class="fgroup" style="flex:1.4 1 210px"><label>Cari nama brand</label><input type="text" id="fSearch" placeholder="mis. Pelumas, SPBU, Region..."></div>
   <button class="btn ghost" id="btnReset">Reset</button>
   <button class="btn" id="btnCsv">Unduh CSV</button>
+  <button class="btn ghost" id="btnRefresh" title="Ambil ulang data dari Google Sheets">↻ Muat ulang</button>
+  <label class="auto" title="Cek perubahan spreadsheet tiap 60 detik"><input type="checkbox" id="autoRefresh" checked> Auto 60 dtk</label>
 </section>
 
 <section class="kpis" id="kpis"></section>
@@ -136,16 +148,12 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
   </div>
 </section>
 
-<section class="insights">
-  <div class="card insight"><h4>Fragmen nama = risiko analitik</h4><p><b>53 varian</b> nama untuk brand yang sama; hanya <b>1.625 baris (68,0%)</b> yang persis “Outlet Pelumas”. <b>765 baris (32,0%)</b> memakai nama lain, termasuk info SPBU, Region, agen, dan salah ketik.</p></div>
-  <div class="card insight" style="border-left-color:var(--amber)"><h4>Duplikasi baris per SPBU</h4><p><b>700 SPBU</b> memiliki lebih dari 1 baris pelumas (maksimal 11 baris). Setelah disatukan ke “Outlet Pelumas”, 2.390 baris dapat diringkas menjadi <b>1.303 baris</b> (−1.087 baris / −45,5%).</p></div>
-  <div class="card insight" style="border-left-color:var(--teal)"><h4>Prioritas tindak lanjut</h4><p><b>1.304 baris (54,6%)</b> masih actionable (beroperasi + pending); <b>883</b> telah berakhir dan <b>203</b> ditolak untuk diarsipkan. Pindahkan tenant ke list Brand Pelumas Pertamina dan hapus brand lama dari database NFR.</p></div>
-</section>
+<section class="insights" id="insightCards"></section>
 
 <section class="card method">
   <h3>Metodologi & Catatan</h3>
   <ul>
-    <li><b>Sumber:</b> Spreadsheet Data Cleansing NFR — sheet <code>Pelumas</code> (2.390 baris; 1.303 SPBU; 200 tenant). Baris dapat berulang untuk SPBU/tenant yang sama.</li>
+    <li><b>Sumber:</b> Google Sheets <i>Data Cleansing NFR</i> — sheet <code>Pelumas</code> (<span id="mSource">2.390 baris; 1.303 SPBU; 200 tenant</span>), dimuat live via Google Sheets export CSV. Bila live gagal, dashboard memakai snapshot terakhir di dalam halaman.</li>
     <li><b>Pola penamaan</b> bersifat saling eksklusif dengan urutan prioritas: persis “Outlet Pelumas” → mengandung “Pertamina” → mengandung “SPBU” → mengandung “Region” → mengandung “Agen” → nama lain/salah ketik.</li>
     <li><b>Status aktif</b> = Beroperasi atau Terbit; <b>pending</b> = seluruh status menunggu verifikasi/pembayaran; <b>historis</b> = Telah Berakhir; <b>ditolak</b> = Ditolak.</li>
     <li><b>Potensi reduksi baris</b> = jumlah baris hasil filter − jumlah SPBU unik hasil filter (asumsi 1 SPBU = 1 brand “Outlet Pelumas”); angka aktual bergantung kebijakan final bisnis.</li>
@@ -167,47 +175,129 @@ const SCOLOR={'Beroperasi':COL.teal,'Telah Berakhir':COL.amber,'Ditolak':COL.red
 const POLA_ORDER=['Outlet Pelumas (persis)','Menyebut Pertamina','Menyebut SPBU','Menyebut Region','Agen / Non Agen','Nama lain / salah ketik'];
 const POLA_COLOR={'Outlet Pelumas (persis)':COL.teal,'Menyebut Pertamina':COL.blue,'Menyebut SPBU':COL.cyan,'Menyebut Region':COL.purple,'Agen / Non Agen':COL.amber,'Nama lain / salah ketik':COL.red};
 
+const SHEET_ID='1JvOIPw7ddejRukUMdCbpMaKWslq_lXmjK37raRTXDg8';
+const GID_PEL='1647165111';
+const REFRESH_MS=60000;
 const state={region:'',prov:'',pola:'',tipe:new Set(),status:new Set(),q:''};
-const rows0=DATA.rows;
+let rows0=DATA.rows;
+let META=Object.assign({},DATA.meta);
+let liveLoaded=false, liveBusy=false, lastSync=null;
 
-function initControls(){
+const REG_MAP={'SUMBAGUT':'Sumbagut','SUMBAGSEL':'Sumbagsel','JTM BALINUS':'Jatimbalinus','JATIMBALINUS':'Jatimbalinus','MALUKU PAPUA':'Maluku-Papua','MALUKU-PAPUA':'Maluku-Papua','KALIMANTAN':'Kalimantan','SULAWESI':'Sulawesi','JBB':'JBB','JBT':'JBT'};
+const PROV_MAP={'SUMATERA UTARA':'Sumatera Utara','SUMATERA BARAT':'Sumatera Barat','SUMATERA SELATAN':'Sumatera Selatan','KEPULAUAN RIAU':'Kepulauan Riau','BANGKA-BELITUNG':'Bangka Belitung','BANGKA BELITUNG':'Bangka Belitung','DI YOGYAKARTA':'DI Yogyakarta','DKI JAKARTA':'DKI Jakarta','NUSA TENGGARA BARAT':'Nusa Tenggara Barat','NUSA TENGGARA TIMUR':'Nusa Tenggara Timur','KALIMANTAN BARAT':'Kalimantan Barat','KALIMANTAN TENGAH':'Kalimantan Tengah','KALIMANTAN SELATAN':'Kalimantan Selatan','KALIMANTAN TIMUR':'Kalimantan Timur','KALIMANTAN UTARA':'Kalimantan Utara','SULAWESI UTARA':'Sulawesi Utara','SULAWESI TENGAH':'Sulawesi Tengah','SULAWESI SELATAN':'Sulawesi Selatan','SULAWESI TENGGARA':'Sulawesi Tenggara','SULAWESI BARAT':'Sulawesi Barat','MALUKU UTARA':'Maluku Utara','PAPUA BARAT':'Papua Barat','JAWA TIMUR':'Jawa Timur','JAWA TENGAH':'Jawa Tengah','JAWA BARAT':'Jawa Barat','BANTEN':'Banten','LAMPUNG':'Lampung','RIAU':'Riau','JAMBI':'Jambi','BENGKULU':'Bengkulu','ACEH':'Aceh','BALI':'Bali','GORONTALO':'Gorontalo','PAPUA':'Papua','MALUKU':'Maluku'};
+function normReg(v){const s=String(v==null?'':v).trim(); if(!s)return 'Tidak diketahui'; return REG_MAP[s.toUpperCase()]||s;}
+function normProv(v){const s=String(v==null?'':v).trim(); if(!s||s.toLowerCase()==='nan')return 'Tidak diketahui'; return PROV_MAP[s.toUpperCase()]||s.replace(/\b\w/g,c=>c.toUpperCase());}
+function pelPola(b){const s=String(b||'').trim(), low=s.toLowerCase(); if(s==='Outlet Pelumas')return POLA_ORDER[0]; if(low.includes('pertamina'))return POLA_ORDER[1]; if(low.includes('spbu'))return POLA_ORDER[2]; if(low.includes('region'))return POLA_ORDER[3]; if(low.includes('agen'))return POLA_ORDER[4]; return POLA_ORDER[5];}
+function pelStatus(s){s=String(s||'').trim(); if(s==='Beroperasi'||s==='Terbit')return 'Beroperasi'; if(s==='Telah Berakhir')return 'Telah Berakhir'; if(s==='Ditolak')return 'Ditolak'; return 'Pending';}
+function hashKey(prefix,val){const str='nfr-cleansing-public-2026|'+prefix+'|'+String(val==null?'':val); let h=2166136261>>>0; for(let i=0;i<str.length;i++){h^=str.charCodeAt(i); h=Math.imul(h,16777619)>>>0;} return h.toString(36);}
+
+function parseCsv(text){
+  const rows=[]; let row=[], field='', inQ=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){field+='"'; i++;} else inQ=false; } else field+=c;
+    } else {
+      if(c==='"') inQ=true;
+      else if(c===','){row.push(field); field='';}
+      else if(c==='\n'){row.push(field); rows.push(row); row=[]; field='';}
+      else if(c!=='\r') field+=c;
+    }
+  }
+  if(field.length||row.length){row.push(field); rows.push(row);}
+  if(!rows.length)return [];
+  const headers=rows[0].map(h=>h.replace(/^\ufeff/,'').trim());
+  return rows.slice(1).filter(r=>r.some(v=>String(v).trim()!=='')).map(r=>{const o={}; headers.forEach((h,i)=>{o[h]=r[i]!==undefined?r[i]:'';}); return o;});
+}
+async function fetchSheetCsv(gid){
+  const url='https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/export?format=csv&gid='+gid+'&cache='+Date.now();
+  const r=await fetch(url,{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const text=await r.text();
+  return parseCsv(text);
+}
+function transformPelumas(objs){
+  const rows=[]; const spbuSet=new Set(), tenSet=new Set(), bSet=new Set(), bNormSet=new Set();
+  objs.forEach(o=>{
+    const b=String(o['Nama Brand Existing']==null?'':o['Nama Brand Existing']).trim(); const spbu=String(o['No. SPBU']==null?'':o['No. SPBU']).trim();
+    if(!b&&!spbu)return;
+    const t=String(o['Tipe Brand Existing']==null?'Tidak diketahui':o['Tipe Brand Existing']).trim()||'Tidak diketahui';
+    const row={r:normReg(o['Region']),p:normProv(o['Provinsi']),t:t,s:pelStatus(o['Status']),b:b,o:pelPola(b),k:spbu?hashKey('spbu',spbu):'',n:hashKey('tenant',String(o['Nama Tenant']==null?'':o['Nama Tenant']).trim())};
+    rows.push(row); if(spbu)spbuSet.add(spbu); tenSet.add(row.n); bSet.add(b); bNormSet.add(b.toLowerCase().replace(/[^a-z0-9]/g,''));
+  });
+  return {rows,meta:{populasi:rows.length,spbu:spbuSet.size,tenant:tenSet.size,varian:bSet.size,varian_normal:bNormSet.size}};
+}
+function setLiveState(cls,text){const b=document.getElementById('liveBadge'); if(!b)return; b.className='badge live '+cls; document.getElementById('liveText').textContent=text;}
+function refreshHeader(){
+  document.getElementById('heroVarian').textContent=fmt(META.varian);
+  document.getElementById('heroVarian2').textContent=fmt(META.varian);
+  document.getElementById('badgePop').textContent=`${fmt(META.populasi)} baris · ${fmt(META.spbu)} SPBU`;
+  document.getElementById('mSource').textContent=`${fmt(META.populasi)} baris; ${fmt(META.spbu)} SPBU; ${fmt(META.tenant)} tenant`;
+}
+function populateControls(){
   const regions=[...new Set(rows0.map(r=>r.r))].sort();
-  document.getElementById('fRegion').innerHTML='<option value="">Semua Region</option>'+regions.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  const elR=document.getElementById('fRegion'); elR.innerHTML='<option value="">Semua Region</option>'+regions.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  if(regions.includes(state.region))elR.value=state.region; else {state.region='';elR.value='';}
   buildProv();
   const polas=[...new Set(rows0.map(r=>r.o))].sort((a,b)=>POLA_ORDER.indexOf(a)-POLA_ORDER.indexOf(b));
-  document.getElementById('fPola').innerHTML='<option value="">Semua Pola</option>'+polas.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
-  document.getElementById('fTipe').innerHTML=[...new Set(rows0.map(r=>r.t))].sort().map(x=>`<button class="chip" data-v="${esc(x)}">${esc(x)}</button>`).join('');
-  document.getElementById('fStatus').innerHTML=STATUS.map(x=>`<button class="chip" data-v="${esc(x)}">${esc(x)}</button>`).join('');
+  const elP=document.getElementById('fPola'); elP.innerHTML='<option value="">Semua Pola</option>'+polas.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  if(polas.includes(state.pola))elP.value=state.pola; else {state.pola='';elP.value='';}
+  const tipes=[...new Set(rows0.map(r=>r.t))].sort(); [...state.tipe].forEach(v=>{if(!tipes.includes(v))state.tipe.delete(v);});
+  document.getElementById('fTipe').innerHTML=tipes.map(x=>`<button class="chip${state.tipe.has(x)?' active':''}" data-v="${esc(x)}">${esc(x)}</button>`).join('');
+  [...state.status].forEach(v=>{if(!STATUS.includes(v))state.status.delete(v);});
+  document.getElementById('fStatus').innerHTML=STATUS.map(x=>`<button class="chip${state.status.has(x)?' active':''}" data-v="${esc(x)}">${esc(x)}</button>`).join('');
+  document.getElementById('fSearch').value=state.q;
+}
+function buildProv(){const base=state.region?rows0.filter(r=>r.r===state.region):rows0;const ps=[...new Set(base.map(r=>r.p))].sort();
+  const el=document.getElementById('fProv');el.innerHTML='<option value="">Semua Provinsi</option>'+ps.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  if(ps.includes(state.prov))el.value=state.prov; else {state.prov='';el.value='';}}
+function bindEvents(){
   document.getElementById('fRegion').addEventListener('change',e=>{state.region=e.target.value;state.prov='';buildProv();render();});
   document.getElementById('fProv').addEventListener('change',e=>{state.prov=e.target.value;render();});
   document.getElementById('fPola').addEventListener('change',e=>{state.pola=e.target.value;render();});
   document.getElementById('fSearch').addEventListener('input',e=>{state.q=e.target.value.trim();render();});
-  document.querySelectorAll('#fTipe .chip').forEach(b=>b.addEventListener('click',()=>{toggle(state.tipe,b.dataset.v);b.classList.toggle('active');render();}));
-  document.querySelectorAll('#fStatus .chip').forEach(b=>b.addEventListener('click',()=>{toggle(state.status,b.dataset.v);b.classList.toggle('active');render();}));
-  document.getElementById('btnReset').addEventListener('click',()=>{state.region='';state.prov='';state.pola='';state.q='';state.tipe.clear();state.status.clear();
-    document.getElementById('fRegion').value='';document.getElementById('fPola').value='';document.getElementById('fSearch').value='';buildProv();
-    document.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));render();});
+  document.getElementById('fTipe').addEventListener('click',e=>{const b=e.target.closest('.chip'); if(!b)return; toggle(state.tipe,b.dataset.v); b.classList.toggle('active'); render();});
+  document.getElementById('fStatus').addEventListener('click',e=>{const b=e.target.closest('.chip'); if(!b)return; toggle(state.status,b.dataset.v); b.classList.toggle('active'); render();});
+  document.getElementById('btnReset').addEventListener('click',()=>{state.region='';state.prov='';state.pola='';state.q='';state.tipe.clear();state.status.clear();populateControls();render();});
   document.getElementById('btnCsv').addEventListener('click',downloadCsv);
+  document.getElementById('btnRefresh').addEventListener('click',()=>loadLive(true));
 }
 function toggle(set,v){if(set.has(v))set.delete(v);else set.add(v);}
-function buildProv(){const base=state.region?rows0.filter(r=>r.r===state.region):rows0;const ps=[...new Set(base.map(r=>r.p))].sort();
-  const el=document.getElementById('fProv');el.innerHTML='<option value="">Semua Provinsi</option>'+ps.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');el.value=state.prov;}
 function filtered(){const q=state.q.toLowerCase();return rows0.filter(r=>(!state.region||r.r===state.region)&&(!state.prov||r.p===state.prov)&&(!state.pola||r.o===state.pola)&&(state.tipe.size===0||state.tipe.has(r.t))&&(state.status.size===0||state.status.has(r.s))&&(!q||r.b.toLowerCase().includes(q)));}
+
+async function loadLive(manual){
+  if(liveBusy)return; liveBusy=true;
+  setLiveState('loading',manual?'Menghubungi Google Sheets…':'Memuat data live…');
+  try{
+    const objs=await fetchSheetCsv(GID_PEL);
+    const res=transformPelumas(objs);
+    if(!res.rows.length)throw new Error('Sheet Pelumas kosong');
+    rows0=res.rows; META=Object.assign({},META,res.meta); liveLoaded=true; lastSync=new Date();
+    populateControls(); refreshHeader(); render();
+    setLiveState('live',`Live · Google Sheets · ${lastSync.toLocaleTimeString('id-ID')}`);
+  }catch(err){
+    console.warn('Gagal memuat Google Sheets live:',err);
+    refreshHeader();
+    setLiveState('offline',liveLoaded?`Gagal sinkron · data terakhir ${lastSync.toLocaleTimeString('id-ID')}`:'Snapshot (live gagal dimuat)');
+  }finally{liveBusy=false;}
+}
 function hbar(labels,values,colors,height,texts,hoverTpl){
   return {data:[{type:'bar',orientation:'h',x:values,y:labels,marker:{color:colors,line:{width:0}},text:texts||values.map(v=>fmt(v)),textposition:'outside',cliponaxis:false,textfont:{size:11,color:'#334155'},hovertemplate:hoverTpl||'%{y}<br><b>%{x:,}</b> baris<extra></extra>'}],
     layout:layout({height:height||320,margin:{l:10,r:58,t:6,b:24},xaxis:{showgrid:true,gridcolor:COL.grid,zeroline:false,showticklabels:false,range:[0,Math.max(...values,1)*1.28]},yaxis:{automargin:true,tickfont:{size:11},categoryorder:'array',categoryarray:labels}}),config:cfg};
 }
 function render(){
   const rows=filtered();
-  const n=rows.length, spbu=uniq(rows,r=>r.k), tenant=uniq(rows,r=>r.n), varian=uniq(rows,r=>r.b);
+  const n=rows.length, spbu=uniq(rows.filter(r=>r.k),r=>r.k), tenant=uniq(rows,r=>r.n), varian=uniq(rows,r=>r.b);
   const nonStd=rows.filter(r=>r.b!=='Outlet Pelumas').length;
   const act=rows.filter(r=>r.s==='Beroperasi'||r.s==='Pending').length;
+  const ended=rows.filter(r=>r.s==='Telah Berakhir').length;
+  const rej=rows.filter(r=>r.s==='Ditolak').length;
   const reduksi=Math.max(0,n-spbu);
   document.getElementById('kpis').innerHTML=[
-    ['Baris',fmt(n),`dari ${fmt(DATA.meta.populasi)} baris · ${pct(n,DATA.meta.populasi)}`,''],
-    ['SPBU Unik',fmt(spbu),`${fmt(uniq(rows,r=>r.k+'|'+r.b))} pasangan SPBU–brand`,'teal'],
+    ['Baris',fmt(n),`dari ${fmt(META.populasi)} baris · ${pct(n,META.populasi)}`,''],
+    ['SPBU Unik',fmt(spbu),`${fmt(uniq(rows.filter(r=>r.k),r=>r.k+'|'+r.b))} pasangan SPBU–brand`,'teal'],
     ['Tenant Unik',fmt(tenant),'tenant berbeda (hash)','purple'],
-    ['Varian Brand',fmt(varian),`dari ${DATA.meta.varian} varian total`,''],
+    ['Varian Brand',fmt(varian),`dari ${META.varian} varian total`,''],
     ['Baris Non-Standar',fmt(nonStd),`${pct(nonStd,n)} dari baris terfilter`,'amber'],
     ['Potensi Reduksi',fmt(reduksi),`${pct(reduksi,n)} jika 1 SPBU = 1 brand`,'red'],
   ].map(k=>`<div class="card kpi ${k[3]}"><div class="lbl">${k[0]}</div><div class="val">${k[1]}</div><div class="sub">${k[2]}</div></div>`).join('');
@@ -250,7 +340,7 @@ function render(){
   document.getElementById('noteRegion').innerHTML=topReg+'.';
 
   // 5. SPBU dist
-  const spc=countBy(rows,r=>r.k); const bucketOf=c=>c===1?'1':c===2?'2':c===3?'3':c<=5?'4–5':c<=10?'6–10':'>10';
+  const spc=countBy(rows.filter(r=>r.k),r=>r.k); const bucketOf=c=>c===1?'1':c===2?'2':c===3?'3':c<=5?'4–5':c<=10?'6–10':'>10';
   const buckets=['1','2','3','4–5','6–10','>10']; const bd=countBy([...spc.values()].map(c=>({b:bucketOf(c)})),r=>r.b);
   const bvals=buckets.map(b=>bd.get(b)||0);
   Plotly.react('chSpbuDist',[{type:'bar',x:buckets,y:bvals,marker:{color:[COL.blue,COL.blue,COL.blue,COL.cyan,COL.amber,COL.red]},text:bvals.map(v=>fmt(v)),textposition:'outside',cliponaxis:false,hovertemplate:'%{x} baris/SPBU<br><b>%{y:,}</b> SPBU<extra></extra>'}],
@@ -278,11 +368,21 @@ function render(){
   const list=[...agg.entries()].sort((a,b)=>b[1].n-a[1].n);
   document.getElementById('tblSub').textContent=`${fmt(list.length)} varian pada hasil filter · target semua → “Outlet Pelumas”`;
   document.querySelector('#tblBrand tbody').innerHTML=list.map(([b,a])=>`<tr><td><b>${esc(b)}</b></td><td class="num">${fmt(a.n)}</td><td class="num">${fmt(a.k.size)}</td><td class="num">${fmt(a.t.size)}</td><td class="num">${pct(a.n,n)}</td><td>${b==='Outlet Pelumas'?'<span class="pill teal">Standar</span>':'<span class="pill amber">→ Outlet Pelumas</span>'}</td></tr>`).join('');
+
+  // Insight cards dinamis
+  const exactRows=rows.filter(r=>r.b==='Outlet Pelumas').length;
+  const multiSpbu=spc.size-(bd.get('1')||0);
+  const maxBaris=spc.size?Math.max(...spc.values()):0;
+  document.getElementById('insightCards').innerHTML=`
+    <div class="card insight"><h4>Fragmen nama = risiko analitik</h4><p><b>${fmt(varian)} varian</b> nama untuk brand yang sama; hanya <b>${fmt(exactRows)} baris (${pct(exactRows,n)})</b> yang persis “Outlet Pelumas”. <b>${fmt(nonStd)} baris (${pct(nonStd,n)})</b> memakai varian lain, termasuk info SPBU, Region, agen, dan salah ketik.</p></div>
+    <div class="card insight" style="border-left-color:var(--amber)"><h4>Duplikasi baris per SPBU</h4><p><b>${fmt(multiSpbu)} SPBU (${pct(multiSpbu,spc.size)})</b> memiliki lebih dari 1 baris pelumas (maksimal ${fmt(maxBaris)} baris). Setelah disatukan ke “Outlet Pelumas”, ${fmt(n)} baris dapat diringkas menjadi <b>${fmt(spbu)} baris</b> (−${fmt(reduksi)} baris / −${pct(reduksi,n)}).</p></div>
+    <div class="card insight" style="border-left-color:var(--teal)"><h4>Prioritas tindak lanjut</h4><p><b>${fmt(act)} baris (${pct(act,n)})</b> masih actionable (beroperasi + pending); <b>${fmt(ended)}</b> telah berakhir dan <b>${fmt(rej)}</b> ditolak untuk diarsipkan. Pindahkan tenant ke list Brand Pelumas Pertamina dan hapus brand lama dari database NFR.</p></div>`;
 }
 function downloadCsv(){const rows=filtered();const head=['Region','Provinsi','Tipe Brand','Status','Nama Brand','Pola'];const lines=[head.join(',')];
   rows.forEach(r=>lines.push([r.r,r.p,r.t,r.s,r.b,r.o].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')));
   const blob=new Blob(['\\ufeff'+lines.join('\\n')],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pelumas_filtered.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
-initControls();render();
+bindEvents();populateControls();refreshHeader();render();loadLive(false);
+setInterval(()=>{if(document.getElementById('autoRefresh').checked&&document.visibilityState==='visible')loadLive(false);},REFRESH_MS);
 </script>
 
 <footer>Dashboard publik · data agregat & teranonimisasi (tanpa nama tenant/nomor SPBU) · sumber: Spreadsheet Data Cleansing NFR 2026</footer>

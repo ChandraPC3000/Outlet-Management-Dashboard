@@ -397,6 +397,11 @@ disajikan dari folder `docs/cleansing/` melalui GitHub Pages:
 - **Duplicate Brand (Lokal, UMKM, Pameran):** <https://chandrapc3000.github.io/Outlet-Management-Dashboard/cleansing/duplicate-brand.html>
 - **Landing:** <https://chandrapc3000.github.io/Outlet-Management-Dashboard/cleansing/>
 
+Kedua dashboard **live** dari Google Sheets: membaca langsung sheet `Pelumas` (gid
+`1647165111`) dan `Duplicate Brand` (gid `1538555638`) melalui export CSV publik.
+Perubahan di spreadsheet otomatis tampil (auto-refresh 60 detik + tombol **Muat ulang**);
+jika akses live gagal, dashboard memakai snapshot tertanam sebagai fallback.
+
 Dashboard hanya memuat data agregat dan kunci SPBU/tenant yang di-hash (tanpa nama
 tenant dan nomor SPBU). Sumber: Spreadsheet Data Cleansing NFR — sheet `Pelumas`
 dan `Duplicate Brand`.

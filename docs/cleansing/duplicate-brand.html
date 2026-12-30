@@ -78,6 +78,15 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
 .lcard .tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--blue);background:#e0f2fe;border-radius:999px;padding:4px 10px;margin-bottom:10px}
 .lcard h2{margin:0 0 8px;font-size:20px;color:var(--navy)}.lcard p{margin:0 0 12px;color:#475569;font-size:13px}
 .lcard .go{font-weight:800;color:var(--blue);font-size:13px}
+.badge.live{background:rgba(16,185,129,.20);border-color:rgba(110,231,183,.55)}
+.badge.live.offline{background:rgba(245,158,11,.24);border-color:rgba(252,211,77,.6)}
+.badge.live.loading .dot-live{background:#e2e8f0;animation:pulse 1s infinite}
+.badge .dot-live{width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block;box-shadow:0 0 0 3px rgba(52,211,153,.22)}
+.badge.offline .dot-live{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.2)}
+a.badge{text-decoration:none}a.badge:hover{background:rgba(255,255,255,.24);text-decoration:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.auto{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;font-weight:600;cursor:pointer;white-space:nowrap;padding:0 4px}
+.auto input{width:14px;height:14px;accent-color:var(--blue)}
 @media(max-width:1180px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-2,.grid-3,.insights,.cards{grid-template-columns:1fr}.span-2{grid-column:auto}.hero{flex-direction:column;align-items:flex-start}.hero .badges{justify-content:flex-start}.plot{height:300px}}
 </style>
@@ -99,9 +108,10 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
     <p>Audit duplikasi nama brand pada pengajuan NFR untuk tiga tipe brand: <b>Lokal, UMKM, Pameran</b>. Analisis memisahkan duplikasi berbasis <b>Brand</b> (nama sama dipakai banyak pihak) dan <b>Tenant</b> (tenant sama dengan ID berbeda), lengkap dengan keyakinan, aturan, dan tindak lanjut.</p>
   </div>
   <div class="badges">
+    <span class="badge live loading" id="liveBadge"><span class="dot-live"></span><span id="liveText">Memuat data live…</span></span>
     <span class="badge">Sheet: Duplicate Brand</span>
-    <span class="badge">5.872 keanggotaan · 1.033 grup</span>
-    <span class="badge">Snapshot data 2026</span>
+    <span class="badge" id="badgePop">5.872 keanggotaan · 1.033 grup</span>
+    <a class="badge" href="https://docs.google.com/spreadsheets/d/1JvOIPw7ddejRukUMdCbpMaKWslq_lXmjK37raRTXDg8/edit?gid=1538555638#gid=1538555638" target="_blank" rel="noopener">Buka Spreadsheet ↗</a>
   </div>
 </section>
 
@@ -117,6 +127,8 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
   <div class="fgroup" style="flex:1.4 1 210px"><label>Cari nama brand</label><input type="text" id="fSearch" placeholder="mis. LPG, Pameran, Pelumas..."></div>
   <button class="btn ghost" id="btnReset">Reset</button>
   <button class="btn" id="btnCsv">Unduh CSV</button>
+  <button class="btn ghost" id="btnRefresh" title="Ambil ulang data dari Google Sheets">↻ Muat ulang</button>
+  <label class="auto" title="Cek perubahan spreadsheet tiap 60 detik"><input type="checkbox" id="autoRefresh" checked> Auto 60 dtk</label>
 </section>
 
 <section class="kpis" id="kpis"></section>
@@ -144,16 +156,12 @@ footer{text-align:center;color:var(--muted);font-size:11.5px;padding:10px 0 24px
   <div class="table-wrap"><table id="tblGroups"><thead><tr><th>Group ID</th><th>Brand</th><th>Jenis</th><th>Faktor</th><th>Aturan</th><th>Keyakinan</th><th>Tindak Lanjut</th><th class="num">Baris</th><th class="num">Brand</th><th class="num">Tenant</th><th class="num">Aktif</th></tr></thead><tbody></tbody></table></div>
 </section>
 
-<section class="insights">
-  <div class="card insight"><h4>71,2% bukan sekadar typo</h4><p><b>4.179 dari 5.872 baris</b> adalah “Brand sama lintas tenant” (brand generik dipakai banyak tenant), dengan keyakinan <b>Perlu Review</b>. “Ejaan mirip” hanya <b>63 baris (1,1%)</b> dan “Alias dalam satu tenant” <b>6 baris</b>.</p></div>
-  <div class="card insight" style="border-left-color:var(--amber)"><h4>Konsentrasi di grup raksasa</h4><p>Dua grup terbesar — <b>Pangkalan LPG PSO (UMKM, 1.017 baris)</b> dan <b>Outlet LPG Non PSO (Lokal, 870 baris)</b> — menyumbang <b>1.887 baris (32,1%)</b>. Sepuluh grup teratas menyumbang <b>43,8%</b> dari seluruh keanggotaan.</p></div>
-  <div class="card insight" style="border-left-color:var(--teal)"><h4>Pameran paling banyak nonaktif</h4><p>Dari <b>315 baris</b> duplikat Pameran, <b>195 (61,9%) tidak aktif</b> — jauh di atas Lokal (19,1%) dan UMKM (20,9%). Arsipkan yang nonaktif lebih dulu; sisanya <b>120 baris aktif</b> untuk diverifikasi.</p></div>
-</section>
+<section class="insights" id="insightCards"></section>
 
 <section class="card method">
   <h3>Metodologi & Catatan</h3>
   <ul>
-    <li><b>Sumber:</b> Spreadsheet Data Cleansing NFR — sheet <code>Duplicate Brand</code> (5.872 baris/keanggotaan; 4.575 baris sumber unik; 1.033 grup; 654 brand; 3.602 tenant). Satu baris sumber bisa masuk lebih dari satu grup (mis. grup Brand dan grup Tenant).</li>
+    <li><b>Sumber:</b> Google Sheets <i>Data Cleansing NFR</i> — sheet <code>Duplicate Brand</code> (<span id="mSource">5.872 baris/keanggotaan; 4.575 baris sumber unik; 1.033 grup; 654 brand; 3.602 tenant</span>), dimuat live via Google Sheets export CSV. Bila live gagal, dashboard memakai snapshot terakhir di dalam halaman. Satu baris sumber bisa masuk lebih dari satu grup (mis. grup Brand dan grup Tenant).</li>
     <li><b>Jenis</b> mengikuti kolom <code>Jenis</code> pada sheet (hanya Lokal, UMKM, Pameran). <b>Faktor</b> Brand vs Tenant mengikuti kolom <code>Faktor</code>; <b>Aturan</b> “Ejaan mirip” menggabungkan semua skor kemiripan (90,0%–98,3%).</li>
     <li><b>Keyakinan:</b> Tinggi dan Menengah adalah kandidat berbasis skor model; Perlu Review = butuh penilaian pemilik merek/manusia.</li>
     <li><b>Grup duplikat</b> dihitung dari <code>Group ID</code>; ukuran grup pada distribusi memakai ukuran asli seluruh populasi sebelum filter. Tabel & grafik lain mengikuti filter yang aktif.</li>
@@ -177,19 +185,99 @@ const ATURAN_ORDER=['Brand sama lintas tenant','Nama setara, ID berbeda','Brand 
 const ACOLOR=['#0077b5','#64748b','#0ea5e9','#f59e0b','#94a3b8'];
 const STATUS=['Aktif','Tidak Aktif'],STCOLOR={'Aktif':COL.teal,'Tidak Aktif':COL.slate};
 const FACTOR=['Brand','Tenant'],FCOLOR={'Brand':COL.blue,'Tenant':COL.amber};
-const rows0=DATA.rows; const GMAP=new Map(DATA.groups.map(g=>[g.id,g]));
+const SHEET_ID='1JvOIPw7ddejRukUMdCbpMaKWslq_lXmjK37raRTXDg8';
+const GID_DUP='1538555638';
+const REFRESH_MS=60000;
 const state={jenis:new Set(),faktor:'',keyakinan:new Set(),aturan:'',tindak:'',status:'',region:'',prov:'',q:''};
+let rows0=DATA.rows;
+let GMAP=new Map(DATA.groups.map(g=>[g.id,g]));
+let META=Object.assign({},DATA.meta);
+let liveLoaded=false, liveBusy=false, lastSync=null;
 
-function initControls(){
-  document.getElementById('fJenis').innerHTML=JENIS.map(x=>`<button class="chip" data-v="${x}">${x}</button>`).join('');
-  document.getElementById('fKeyakinan').innerHTML=KEY.map(x=>`<button class="chip" data-v="${x}">${x}</button>`).join('');
-  const opt=(id,label,vals)=>{document.getElementById(id).innerHTML=`<option value="">${label}</option>`+vals.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');};
-  opt('fFaktor','Semua Faktor',[...new Set(rows0.map(r=>r.f))].sort());
-  opt('fAturan','Semua Aturan',ATURAN_ORDER.filter(a=>rows0.some(r=>r.a===a)));
-  opt('fTindak','Semua Tindak Lanjut',[...new Set(rows0.map(r=>r.t))].sort((a,b)=>rows0.filter(r=>r.t===b).length-rows0.filter(r=>r.t===a).length));
-  opt('fStatus','Semua Status',STATUS);
-  opt('fRegion','Semua Region',[...new Set(rows0.map(r=>r.r))].sort());
+const REG_MAP={'SUMBAGUT':'Sumbagut','SUMBAGSEL':'Sumbagsel','JTM BALINUS':'Jatimbalinus','JATIMBALINUS':'Jatimbalinus','MALUKU PAPUA':'Maluku-Papua','MALUKU-PAPUA':'Maluku-Papua','KALIMANTAN':'Kalimantan','SULAWESI':'Sulawesi','JBB':'JBB','JBT':'JBT'};
+const PROV_MAP={'SUMATERA UTARA':'Sumatera Utara','SUMATERA BARAT':'Sumatera Barat','SUMATERA SELATAN':'Sumatera Selatan','KEPULAUAN RIAU':'Kepulauan Riau','BANGKA-BELITUNG':'Bangka Belitung','BANGKA BELITUNG':'Bangka Belitung','DI YOGYAKARTA':'DI Yogyakarta','DKI JAKARTA':'DKI Jakarta','NUSA TENGGARA BARAT':'Nusa Tenggara Barat','NUSA TENGGARA TIMUR':'Nusa Tenggara Timur','KALIMANTAN BARAT':'Kalimantan Barat','KALIMANTAN TENGAH':'Kalimantan Tengah','KALIMANTAN SELATAN':'Kalimantan Selatan','KALIMANTAN TIMUR':'Kalimantan Timur','KALIMANTAN UTARA':'Kalimantan Utara','SULAWESI UTARA':'Sulawesi Utara','SULAWESI TENGAH':'Sulawesi Tengah','SULAWESI SELATAN':'Sulawesi Selatan','SULAWESI TENGGARA':'Sulawesi Tenggara','SULAWESI BARAT':'Sulawesi Barat','MALUKU UTARA':'Maluku Utara','PAPUA BARAT':'Papua Barat','JAWA TIMUR':'Jawa Timur','JAWA TENGAH':'Jawa Tengah','JAWA BARAT':'Jawa Barat','BANTEN':'Banten','LAMPUNG':'Lampung','RIAU':'Riau','JAMBI':'Jambi','BENGKULU':'Bengkulu','ACEH':'Aceh','BALI':'Bali','GORONTALO':'Gorontalo','PAPUA':'Papua','MALUKU':'Maluku'};
+function normReg(v){const s=String(v==null?'':v).trim(); if(!s)return 'Tidak diketahui'; return REG_MAP[s.toUpperCase()]||s;}
+function normProv(v){const s=String(v==null?'':v).trim(); if(!s||s.toLowerCase()==='nan')return 'Tidak diketahui'; return PROV_MAP[s.toUpperCase()]||s.replace(/\b\w/g,c=>c.toUpperCase());}
+function hashKey(prefix,val){const str='nfr-cleansing-public-2026|'+prefix+'|'+String(val==null?'':val); let h=2166136261>>>0; for(let i=0;i<str.length;i++){h^=str.charCodeAt(i); h=Math.imul(h,16777619)>>>0;} return h.toString(36);}
+function parseCsv(text){
+  const rows=[]; let row=[], field='', inQ=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){field+='"'; i++;} else inQ=false; } else field+=c;
+    } else {
+      if(c==='"') inQ=true;
+      else if(c===','){row.push(field); field='';}
+      else if(c==='\n'){row.push(field); rows.push(row); row=[]; field='';}
+      else if(c!=='\r') field+=c;
+    }
+  }
+  if(field.length||row.length){row.push(field); rows.push(row);}
+  if(!rows.length)return [];
+  const headers=rows[0].map(h=>h.replace(/^\ufeff/,'').trim());
+  return rows.slice(1).filter(r=>r.some(v=>String(v).trim()!=='')).map(r=>{const o={}; headers.forEach((h,i)=>{o[h]=r[i]!==undefined?r[i]:'';}); return o;});
+}
+async function fetchSheetCsv(gid){
+  const url='https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/export?format=csv&gid='+gid+'&cache='+Date.now();
+  const r=await fetch(url,{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const text=await r.text();
+  return parseCsv(text);
+}
+function transformDuplicate(objs){
+  const rows=[]; const agg=new Map();
+  objs.forEach(o=>{
+    const g=String(o['Group ID']==null?'':o['Group ID']).trim(); if(!g)return;
+    const brand=String(o['Nama Brand']==null?'':o['Nama Brand']).trim();
+    const aturan=String(o['Aturan']==null?'':o['Aturan']).trim().replace(/^Ejaan mirip .*/,'Ejaan mirip');
+    const row={g:g,gs:0,j:String(o['Jenis']==null?'Tidak diketahui':o['Jenis']).trim()||'Tidak diketahui',f:String(o['Faktor']==null?'':o['Faktor']).trim(),k:String(o['Keyakinan']==null?'':o['Keyakinan']).trim(),a:aturan,t:String(o['Tindak lanjut']==null?'':o['Tindak lanjut']).trim(),s:String(o['Status']==null?'':o['Status']).trim(),r:normReg(o['Region']),p:normProv(o['Provinsi']),b:brand,n:hashKey('tenant',String(o['Nama Tenant']==null?'':o['Nama Tenant']).trim()),ba:Number(o['Baris asal'])||0};
+    rows.push(row); if(!agg.has(g))agg.set(g,[]); agg.get(g).push(o);
+  });
+  const gsize=new Map(); rows.forEach(r=>gsize.set(r.g,(gsize.get(r.g)||0)+1)); rows.forEach(r=>r.gs=gsize.get(r.g));
+  const groups=[];
+  agg.forEach((arr,g)=>{
+    const cb=(fn)=>{const m=new Map(); arr.forEach(o=>{const k=fn(o); m.set(k,(m.get(k)||0)+1);}); return m;};
+    const mode=(m)=>{let best='',bc=-1; m.forEach((v,k)=>{if(v>bc){bc=v;best=k;}}); return best;};
+    const first=arr[0];
+    const brands=arr.map(o=>String(o['Nama Brand']==null?'':o['Nama Brand']).trim()).filter(Boolean);
+    const tenants=new Set(arr.map(o=>String(o['Nama Tenant']==null?'':o['Nama Tenant']).trim()));
+    const provs=new Set(arr.map(o=>normProv(o['Provinsi'])));
+    groups.push({id:g, rows:arr.length, uniq_asal:new Set(arr.map(o=>String(o['Baris asal']==null?'':o['Baris asal']))).size,
+      faktor:String(first['Faktor']==null?'':first['Faktor']).trim(), keyakinan:String(first['Keyakinan']==null?'':first['Keyakinan']).trim(),
+      aturan:String(first['Aturan']==null?'':first['Aturan']).trim().replace(/^Ejaan mirip .*/,'Ejaan mirip'),
+      tindak:String(first['Tindak lanjut']==null?'':first['Tindak lanjut']).trim(),
+      jenis:mode(cb(o=>String(o['Jenis']==null?'':o['Jenis']).trim())),
+      brand:mode(cb(o=>String(o['Nama Brand']==null?'':o['Nama Brand']).trim())),
+      n_brand:new Set(brands).size, n_tenant:tenants.size,
+      n_aktif:arr.filter(o=>String(o['Status']==null?'':o['Status']).trim()==='Aktif').length, n_prov:provs.size});
+  });
+  const meta={rows:rows.length, uniq_asal:new Set(rows.map(r=>r.ba)).size, groups:groups.length, brands:new Set(rows.map(r=>r.b)).size, tenants:new Set(rows.map(r=>r.n)).size};
+  return {rows,groups,meta};
+}
+function setLiveState(cls,text){const b=document.getElementById('liveBadge'); if(!b)return; b.className='badge live '+cls; document.getElementById('liveText').textContent=text;}
+function refreshHeader(){
+  document.getElementById('badgePop').textContent=`${fmt(META.rows)} keanggotaan · ${fmt(META.groups)} grup`;
+  document.getElementById('mSource').textContent=`${fmt(META.rows)} baris/keanggotaan; ${fmt(META.uniq_asal)} baris sumber unik; ${fmt(META.groups)} grup; ${fmt(META.brands)} brand; ${fmt(META.tenants)} tenant`;
+}
+function populateControls(){
+  [...state.jenis].forEach(v=>{if(!JENIS.includes(v))state.jenis.delete(v);});
+  [...state.keyakinan].forEach(v=>{if(!KEY.includes(v))state.keyakinan.delete(v);});
+  document.getElementById('fJenis').innerHTML=JENIS.map(x=>`<button class="chip${state.jenis.has(x)?' active':''}" data-v="${x}">${x}</button>`).join('');
+  document.getElementById('fKeyakinan').innerHTML=KEY.map(x=>`<button class="chip${state.keyakinan.has(x)?' active':''}" data-v="${x}">${x}</button>`).join('');
+  const setSel=(id,label,vals,val)=>{const el=document.getElementById(id); el.innerHTML=`<option value="">${label}</option>`+vals.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(''); if(vals.includes(val))el.value=val; else {el.value=''; return '';}};
+  state.faktor=setSel('fFaktor','Semua Faktor',[...new Set(rows0.map(r=>r.f).filter(Boolean))].sort(),state.faktor);
+  state.aturan=setSel('fAturan','Semua Aturan',ATURAN_ORDER.filter(a=>rows0.some(r=>r.a===a)),state.aturan);
+  const tVals=[...new Set(rows0.map(r=>r.t).filter(Boolean))].sort((a,b)=>rows0.filter(r=>r.t===b).length-rows0.filter(r=>r.t===a).length);
+  state.tindak=setSel('fTindak','Semua Tindak Lanjut',tVals,state.tindak);
+  const stVals=[...new Set(rows0.map(r=>r.s).filter(Boolean))].sort((a,b)=>{const ia=STATUS.indexOf(a),ib=STATUS.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b);});
+  state.status=setSel('fStatus','Semua Status',stVals,state.status);
+  state.region=setSel('fRegion','Semua Region',[...new Set(rows0.map(r=>r.r))].sort(),state.region);
   buildProv();
+  document.getElementById('fSearch').value=state.q;
+}
+function buildProv(){const base=state.region?rows0.filter(r=>r.r===state.region):rows0;const ps=[...new Set(base.map(r=>r.p))].sort();const el=document.getElementById('fProv');el.innerHTML='<option value="">Semua Provinsi</option>'+ps.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  if(ps.includes(state.prov))el.value=state.prov; else {state.prov='';el.value='';}}
+function bindEvents(){
   document.getElementById('fRegion').addEventListener('change',e=>{state.region=e.target.value;state.prov='';buildProv();render();});
   document.getElementById('fProv').addEventListener('change',e=>{state.prov=e.target.value;render();});
   document.getElementById('fFaktor').addEventListener('change',e=>{state.faktor=e.target.value;render();});
@@ -197,14 +285,29 @@ function initControls(){
   document.getElementById('fTindak').addEventListener('change',e=>{state.tindak=e.target.value;render();});
   document.getElementById('fStatus').addEventListener('change',e=>{state.status=e.target.value;render();});
   document.getElementById('fSearch').addEventListener('input',e=>{state.q=e.target.value.trim();render();});
-  document.querySelectorAll('#fJenis .chip').forEach(b=>b.addEventListener('click',()=>{toggle(state.jenis,b.dataset.v);b.classList.toggle('active');render();}));
-  document.querySelectorAll('#fKeyakinan .chip').forEach(b=>b.addEventListener('click',()=>{toggle(state.keyakinan,b.dataset.v);b.classList.toggle('active');render();}));
-  document.getElementById('btnReset').addEventListener('click',()=>{state.jenis.clear();state.keyakinan.clear();state.faktor='';state.aturan='';state.tindak='';state.status='';state.region='';state.prov='';state.q='';
-    ['fFaktor','fAturan','fTindak','fStatus','fRegion','fSearch'].forEach(id=>document.getElementById(id).value='');document.querySelectorAll('.chip').forEach(b=>b.classList.remove('active'));buildProv();render();});
+  document.getElementById('fJenis').addEventListener('click',e=>{const b=e.target.closest('.chip'); if(!b)return; toggle(state.jenis,b.dataset.v); b.classList.toggle('active'); render();});
+  document.getElementById('fKeyakinan').addEventListener('click',e=>{const b=e.target.closest('.chip'); if(!b)return; toggle(state.keyakinan,b.dataset.v); b.classList.toggle('active'); render();});
+  document.getElementById('btnReset').addEventListener('click',()=>{state.jenis.clear();state.keyakinan.clear();state.faktor='';state.aturan='';state.tindak='';state.status='';state.region='';state.prov='';state.q='';populateControls();render();});
   document.getElementById('btnCsv').addEventListener('click',downloadCsv);
+  document.getElementById('btnRefresh').addEventListener('click',()=>loadLive(true));
 }
-function buildProv(){const base=state.region?rows0.filter(r=>r.r===state.region):rows0;const ps=[...new Set(base.map(r=>r.p))].sort();const el=document.getElementById('fProv');el.innerHTML='<option value="">Semua Provinsi</option>'+ps.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');el.value=state.prov;}
 function filtered(){const q=state.q.toLowerCase();return rows0.filter(r=>(state.jenis.size===0||state.jenis.has(r.j))&&(!state.faktor||r.f===state.faktor)&&(state.keyakinan.size===0||state.keyakinan.has(r.k))&&(!state.aturan||r.a===state.aturan)&&(!state.tindak||r.t===state.tindak)&&(!state.status||r.s===state.status)&&(!state.region||r.r===state.region)&&(!state.prov||r.p===state.prov)&&(!q||r.b.toLowerCase().includes(q)));}
+async function loadLive(manual){
+  if(liveBusy)return; liveBusy=true;
+  setLiveState('loading',manual?'Menghubungi Google Sheets…':'Memuat data live…');
+  try{
+    const objs=await fetchSheetCsv(GID_DUP);
+    const res=transformDuplicate(objs);
+    if(!res.rows.length)throw new Error('Sheet Duplicate Brand kosong');
+    rows0=res.rows; GMAP=new Map(res.groups.map(g=>[g.id,g])); META=Object.assign({},META,res.meta); liveLoaded=true; lastSync=new Date();
+    populateControls(); refreshHeader(); render();
+    setLiveState('live',`Live · Google Sheets · ${lastSync.toLocaleTimeString('id-ID')}`);
+  }catch(err){
+    console.warn('Gagal memuat Google Sheets live:',err);
+    refreshHeader();
+    setLiveState('offline',liveLoaded?`Gagal sinkron · data terakhir ${lastSync.toLocaleTimeString('id-ID')}`:'Snapshot (live gagal dimuat)');
+  }finally{liveBusy=false;}
+}
 function hbar(labels,values,colors,height,texts,hoverTpl,customdata){
   return {data:[{type:'bar',orientation:'h',x:values,y:labels,marker:{color:colors,line:{width:0}},text:texts||values.map(v=>fmt(v)),textposition:'outside',cliponaxis:false,textfont:{size:10.5,color:'#334155'},hovertemplate:hoverTpl||'%{y}<br><b>%{x:,}</b> baris<extra></extra>',customdata:customdata}],
     layout:layout({height:height||320,margin:{l:10,r:58,t:6,b:24},xaxis:{showgrid:true,gridcolor:COL.grid,zeroline:false,showticklabels:false,range:[0,Math.max(...values,1)*1.3]},yaxis:{automargin:true,tickfont:{size:10.5},categoryorder:'array',categoryarray:labels}}),config:cfg};
@@ -214,16 +317,18 @@ function render(){
   const uniqAsal=uniq(rows,r=>r.ba), groups=uniq(rows,r=>r.g), brands=uniq(rows,r=>r.b), tenants=uniq(rows,r=>r.n);
   const perlu=rows.filter(r=>r.k==='Perlu Review').length;
   document.getElementById('kpis').innerHTML=[
-    ['Keanggotaan Duplikat',fmt(n),`dari ${fmt(DATA.meta.rows)} total · ${pct(n,DATA.meta.rows)}`,''],
+    ['Keanggotaan Duplikat',fmt(n),`dari ${fmt(META.rows)} total · ${pct(n,META.rows)}`,''],
     ['Baris Sumber Unik',fmt(uniqAsal),`${fmt(n-uniqAsal)} keanggotaan berlebih`,'slate'],
-    ['Grup Duplikat',fmt(groups),`dari ${fmt(DATA.meta.groups)} grup · rata-rata ${n&&groups?(n/groups).toFixed(1).replace('.',','):'0'} baris/grup`,'purple'],
-    ['Brand Terdampak',fmt(brands),`dari ${fmt(DATA.meta.brands)} brand di laporan`,'amber'],
+    ['Grup Duplikat',fmt(groups),`dari ${fmt(META.groups)} grup · rata-rata ${n&&groups?(n/groups).toFixed(1).replace('.',','):'0'} baris/grup`,'purple'],
+    ['Brand Terdampak',fmt(brands),`dari ${fmt(META.brands)} brand di laporan`,'amber'],
     ['Tenant Terdampak',fmt(tenants),'tenant unik (hash), tanpa nama','teal'],
     ['Keyakinan Perlu Review',pct(perlu,n),`${fmt(perlu)} baris butuh penilaian manusia`,'red'],
   ].map(k=>`<div class="card kpi ${k[3]}"><div class="lbl">${k[0]}</div><div class="val">${k[1]}</div><div class="sub">${k[2]}</div></div>`).join('');
-  const gc0={}; rows.forEach(r=>{gc0[r.g]=(gc0[r.g]||0)+1;});
-  const maxGrp=Object.values(gc0).length?Math.max(...Object.values(gc0)):0;
-  document.getElementById('alertBox').innerHTML=`<div style="font-size:20px">🔎</div><div><b>Temuan kunci:</b> <b>${pct(perlu,n)}</b> keanggotaan adalah <b>“Brand sama lintas tenant”</b> (Perlu Review) — isu kepemilikan merek generik, bukan sekadar typo. Hanya <b>${pct(rows.filter(r=>r.a==='Ejaan mirip').length,n)}</b> yang merupakan ejaan mirip. Grup terbesar pada hasil filter: <b>${fmt(maxGrp)} baris</b>.</div>`;
+  const gc=countBy(rows,r=>r.g); const gcSorted=[...gc.entries()].sort((a,b)=>b[1]-a[1]);
+  const maxGrp=gcSorted.length?gcSorted[0][1]:0;
+  const lintas=rows.filter(r=>r.a==='Brand sama lintas tenant').length;
+  const typoAll=rows.filter(r=>r.a==='Ejaan mirip'||r.a==='Alias dalam satu tenant').length;
+  document.getElementById('alertBox').innerHTML=`<div style="font-size:20px">🔎</div><div><b>Temuan kunci:</b> <b>${pct(lintas,n)}</b> keanggotaan adalah <b>“Brand sama lintas tenant”</b> (${fmt(lintas)} baris; Perlu Review) — isu kepemilikan merek generik, bukan sekadar typo. Hanya <b>${pct(typoAll,n)}</b> yang merupakan ejaan mirip/alias. Grup terbesar pada hasil filter: <b>${fmt(maxGrp)} baris</b>.</div>`;
 
   // 1. Jenis donut
   const jc=countBy(rows,r=>r.j);const jv=JENIS.map(j=>jc.get(j)||0);
@@ -267,7 +372,7 @@ function render(){
   document.getElementById('noteStatus').innerHTML=JENIS.map(j=>{const o=js.get(j)||{};const tot=(o.Aktif||0)+(o['Tidak Aktif']||0);return tot?`<b>${j}</b>: ${fmt(o.Aktif||0)} aktif / ${fmt(o['Tidak Aktif']||0)} nonaktif (${pct(o['Tidak Aktif']||0,tot)} nonaktif)`:'';}).filter(Boolean).join(' · ')+'.';
 
   // 7. Top groups
-  const gc=countBy(rows,r=>r.g);const gTop=[...gc.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).reverse();
+  const gTop=gcSorted.slice(0,12).reverse();
   const gl=gTop.map(([g,c])=>{const m=GMAP.get(g)||{};return `${m.brand||'—'} · ${g}`;});
   const gcol=gTop.map(([g,c])=>JCOLOR[(GMAP.get(g)||{}).jenis]||COL.slate);
   const cd=gTop.map(([g,c])=>{const m=GMAP.get(g)||{};return [m.jenis||'',m.faktor||'',m.aturan||'',m.tindak||'',m.n_brand||0,m.n_tenant||0,m.rows||c];});
@@ -310,11 +415,23 @@ function render(){
   document.getElementById('tblSub').textContent=`${fmt(list.length)} grup pada hasil filter · menampilkan ${fmt(Math.min(150,list.length))} grup teratas`;
   const pillJ=j=>`<span class="pill ${j.toLowerCase()}">${j}</span>`;
   document.querySelector('#tblGroups tbody').innerHTML=list.slice(0,150).map(([g,a])=>{const m=GMAP.get(g)||{};return `<tr><td><b>${esc(g)}</b></td><td>${esc(m.brand||'—')}</td><td>${pillJ(m.jenis||'—')}</td><td>${esc(m.faktor||'—')}</td><td>${esc(m.aturan||'—')}</td><td>${esc(m.keyakinan||'—')}</td><td>${esc(m.tindak||'—')}</td><td class="num"><b>${fmt(a.n)}</b></td><td class="num">${fmt(a.b.size)}</td><td class="num">${fmt(a.t.size)}</td><td class="num">${fmt(a.a)}</td></tr>`;}).join('');
+
+  // Insight cards dinamis
+  const top2=gcSorted.slice(0,2), top2sum=top2.reduce((s,x)=>s+x[1],0);
+  const top2txt=top2.map(([g,c])=>{const m=GMAP.get(g)||{};return `<b>${esc(m.brand||g)}</b> (${esc(m.jenis||'?')}, ${fmt(c)} baris)`;}).join(' dan ');
+  const top10sum=gcSorted.slice(0,10).reduce((s,x)=>s+x[1],0);
+  const pameranRows=rows.filter(r=>r.j==='Pameran'), pameranOff=rows.filter(r=>r.j==='Pameran'&&r.s==='Tidak Aktif').length;
+  const offBy=j=>{const all=rows.filter(r=>r.j===j); return pct(all.filter(r=>r.s==='Tidak Aktif').length,all.length);};
+  document.getElementById('insightCards').innerHTML=`
+    <div class="card insight"><h4>${pct(lintas,n)} bukan sekadar typo</h4><p><b>${fmt(lintas)} dari ${fmt(n)} baris</b> adalah “Brand sama lintas tenant” (brand generik dipakai banyak tenant), dengan keyakinan <b>Perlu Review</b>. “Ejaan mirip” hanya <b>${fmt(rows.filter(r=>r.a==='Ejaan mirip').length)} baris (${pct(rows.filter(r=>r.a==='Ejaan mirip').length,n)})</b> dan “Alias dalam satu tenant” <b>${fmt(rows.filter(r=>r.a==='Alias dalam satu tenant').length)} baris</b>.</p></div>
+    <div class="card insight" style="border-left-color:var(--amber)"><h4>Konsentrasi di grup raksasa</h4><p>Dua grup terbesar — ${top2txt} — menyumbang <b>${fmt(top2sum)} baris (${pct(top2sum,n)})</b>. Sepuluh grup teratas menyumbang <b>${pct(top10sum,n)}</b> dari seluruh keanggotaan.</p></div>
+    <div class="card insight" style="border-left-color:var(--teal)"><h4>Pameran paling banyak nonaktif</h4><p>Dari <b>${fmt(pameranRows.length)} baris</b> duplikat Pameran, <b>${fmt(pameranOff)} (${pct(pameranOff,pameranRows.length)}) tidak aktif</b> — jauh di atas Lokal (${offBy('Lokal')}) dan UMKM (${offBy('UMKM')}). Arsipkan yang nonaktif lebih dulu; sisanya <b>${fmt(pameranRows.length-pameranOff)} baris aktif</b> untuk diverifikasi.</p></div>`;
 }
 function downloadCsv(){const rows=filtered();const head=['Group ID','Ukuran Grup','Brand','Jenis','Faktor','Keyakinan','Aturan','Tindak Lanjut','Status','Region','Provinsi'];const lines=[head.join(',')];
   rows.forEach(r=>lines.push([r.g,r.gs,r.b,r.j,r.f,r.k,r.a,r.t,r.s,r.r,r.p].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')));
   const blob=new Blob(['\\ufeff'+lines.join('\\n')],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='duplicate_brand_filtered.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
-initControls();render();
+bindEvents();populateControls();refreshHeader();render();loadLive(false);
+setInterval(()=>{if(document.getElementById('autoRefresh').checked&&document.visibilityState==='visible')loadLive(false);},REFRESH_MS);
 </script>
 
 <footer>Dashboard publik · data agregat & teranonimisasi (tanpa nama tenant/nomor SPBU) · sumber: Spreadsheet Data Cleansing NFR 2026</footer>
